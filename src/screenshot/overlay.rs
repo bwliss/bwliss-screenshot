@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Unknown
+// SPDX-License-Identifier: BSD-3-Clause
 //! Monitor/window targeting and the interactive overlay state machine.
 
 use super::*;

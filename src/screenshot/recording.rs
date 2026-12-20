@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Unknown
+// SPDX-License-Identifier: BSD-3-Clause
 //! Screen recording controller, HUD and recording indicator.
 
 use super::*;

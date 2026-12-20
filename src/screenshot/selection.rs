@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Unknown
+// SPDX-License-Identifier: BSD-3-Clause
 //! Selection geometry, overlay modes and annotation data types.
 
 use super::*;

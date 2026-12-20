@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Unknown
+// SPDX-License-Identifier: BSD-3-Clause
 //! OCR text extraction, clipboard helpers and pinned captures.
 
 use super::*;

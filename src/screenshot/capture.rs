@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Unknown
+// SPDX-License-Identifier: BSD-3-Clause
 //! Capture primitives: frozen frames, command runners and PNG saving.
 
 use super::*;

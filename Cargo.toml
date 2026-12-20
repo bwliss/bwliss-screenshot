@@ -4,9 +4,9 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.89"
 description = "Bwliss Screenshot — native freeze-frame capture, annotations, OCR pins and recording controls"
-license = "LicenseRef-Unknown"
+license = "BSD-3-Clause"
 repository = "https://git.buwryy.net/bwliss/bwliss-screenshot"
-authors = ["Bwliss contributors"]
+authors = ["buwryy <hello@buwryy.net>"]
 
 [lib]
 name = "bwliss_screenshot"

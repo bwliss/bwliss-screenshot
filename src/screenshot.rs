@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Unknown
+// SPDX-License-Identifier: BSD-3-Clause
 //! Native Lucidshot phase-1 screenshot capture core.
 
 use std::env;

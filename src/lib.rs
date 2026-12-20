@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-Unknown
+// SPDX-License-Identifier: BSD-3-Clause
 //! Bwliss Screenshot core: frozen frames, selection/window targeting,
 //! annotations, OCR/pins, recording state and Material 3 overlay draw lists.
 //! The shell hosts the Wayland overlay surface; this crate owns the reusable
