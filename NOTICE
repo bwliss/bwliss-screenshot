@@ -30,7 +30,4 @@ These binaries are byte-identical to the copies shipped in `libglint` and
 This crate depends on sibling Bwliss repositories, which are not
 redistributed here: `libglint` (Apache-2.0 for buwryy's original code,
 with GPL-3.0-or-later components — see that repository's `NOTICE`),
-`configure-system` (MPL-2.0), and `bwliss-core`. At the time of this
-notice `bwliss-core` had no license file (`LicenseRef-Unknown` in its
-`Cargo.toml`); its upstream license applies to that dependency and is not
-changed by this repository's BSD-3-Clause licensing.
+`configure-system` (MPL-2.0), and `bwliss-core` (MIT).
