@@ -1,0 +1,28 @@
+[package]
+name = "bwliss-screenshot"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+description = "Bwliss Screenshot — native freeze-frame capture, annotations, OCR pins and recording controls"
+license = "LicenseRef-Unknown"
+repository = "https://git.buwryy.net/bwliss/bwliss-screenshot"
+authors = ["Bwliss contributors"]
+
+[lib]
+name = "bwliss_screenshot"
+path = "src/lib.rs"
+
+[[bin]]
+name = "bwliss-screenshot"
+path = "src/main.rs"
+
+[dependencies]
+bwliss-core = { path = "../bwliss-core" }
+configure-system = { path = "../configure-system" }
+cosmic-text = "0.18.2"
+fontdb = "0.23.0"
+glint = { path = "../libglint", default-features = false, features = ["client"] }
+image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png"] }
+png = "0.17.16"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
