@@ -86,7 +86,10 @@ fn colour_sampling_formats_palette_and_loupe() {
     assert_eq!(sample.rgb, [9, 3, 40]);
     assert_eq!(sample.hex, "#090328");
     assert_eq!(sample.value, "#090328");
-    assert_eq!(format_colour([58, 123, 213], OverlayColourFormat::Rgb), "rgb(58, 123, 213)");
+    assert_eq!(
+        format_colour([58, 123, 213], OverlayColourFormat::Rgb),
+        "rgb(58, 123, 213)"
+    );
     assert!(format_colour([58, 123, 213], OverlayColourFormat::Hsl).starts_with("hsl("));
     state.sample_pointer(&image, true).unwrap();
     assert_eq!(state.palette.len(), 1);
@@ -103,7 +106,11 @@ fn colour_sampling_formats_palette_and_loupe() {
     let theme = ThemePalette::default();
     let look = LookConfig::default();
     let scene = build_overlay_scene_with_image(&state, &image, &theme, &look);
-    let loupe = scene.layout.loupe.clone().expect("colour mode always shows loupe");
+    let loupe = scene
+        .layout
+        .loupe
+        .clone()
+        .expect("colour mode always shows loupe");
     assert!(loupe.centred);
     assert_eq!(loupe.label, "rgb(9, 3, 40)");
     assert_eq!(loupe.sample, Some([9, 3, 40]));
@@ -251,14 +258,41 @@ fn window_and_monitor_parsers_and_targeting_geometry() {
     state.pointer_down(100.0, 100.0);
     state.pointer_up(100.0, 100.0);
     assert_eq!(state.phase, OverlayPhase::Selected);
-    assert_eq!(state.selection, Selection { x: 80.0, y: 100.0, w: 800.0, h: 600.0 });
-    assert_eq!(state.selection_window().map(CaptureWindow::caption), Some("Editor"));
     assert_eq!(
-        capture_geometry_arg(&monitors[0], Rect { x: 10.0, y: 20.0, w: 101.0, h: 51.0 }),
+        state.selection,
+        Selection {
+            x: 80.0,
+            y: 100.0,
+            w: 800.0,
+            h: 600.0
+        }
+    );
+    assert_eq!(
+        state.selection_window().map(CaptureWindow::caption),
+        Some("Editor")
+    );
+    assert_eq!(
+        capture_geometry_arg(
+            &monitors[0],
+            Rect {
+                x: 10.0,
+                y: 20.0,
+                w: 101.0,
+                h: 51.0
+            }
+        ),
         "1930,20 100x50"
     );
     assert_eq!(
-        recording_geometry_arg((1920.0, 0.0), Rect { x: 10.0, y: 20.0, w: 101.0, h: 51.0 }),
+        recording_geometry_arg(
+            (1920.0, 0.0),
+            Rect {
+                x: 10.0,
+                y: 20.0,
+                w: 101.0,
+                h: 51.0
+            }
+        ),
         "1930,20 100x50"
     );
 }
@@ -296,10 +330,19 @@ fn ocr_tsv_reflows_wrapped_paragraphs_and_keeps_lists() {
 #[test]
 fn pin_board_geometry_persistence_and_scene() {
     let mut board = PinBoard::new();
-    let first = board.add("/tmp/a.png", "DP-1", 5.0, 5.0, 120.0, 80.0).unwrap();
+    let first = board
+        .add("/tmp/a.png", "DP-1", 5.0, 5.0, 120.0, 80.0)
+        .unwrap();
     for index in 0..8 {
         board
-            .add(format!("/tmp/{index}.png"), "DP-1", 10.0 * index as f32, 10.0, 50.0, 50.0)
+            .add(
+                format!("/tmp/{index}.png"),
+                "DP-1",
+                10.0 * index as f32,
+                10.0,
+                50.0,
+                50.0,
+            )
             .unwrap();
     }
     assert_eq!(board.len(), MAX_PINS);
@@ -313,7 +356,10 @@ fn pin_board_geometry_persistence_and_scene() {
     assert!((after.zoom - before.zoom * 2.0).abs() < 1e-4);
     assert!(board.adjust_opacity(id, -5.0));
     assert_eq!(board.pin(id).unwrap().opacity, 0.2);
-    assert_eq!(board.pin(id).unwrap().size_chip_text().contains("opaque"), true);
+    assert_eq!(
+        board.pin(id).unwrap().size_chip_text().contains("opaque"),
+        true
+    );
     let json = board.to_json();
     assert_eq!(PinBoard::from_json(&json), board);
     let items = build_pin_board_scene(
@@ -322,7 +368,9 @@ fn pin_board_geometry_persistence_and_scene() {
         &ThemePalette::default(),
         &LookConfig::default(),
     );
-    assert!(items.iter().any(|item| matches!(item, ShotDrawItem::Image { .. })));
+    assert!(items
+        .iter()
+        .any(|item| matches!(item, ShotDrawItem::Image { .. })));
     let (chip, chip_items) = build_pin_size_chip(
         board.pin(id).unwrap(),
         &ThemePalette::default(),
@@ -335,14 +383,24 @@ fn pin_board_geometry_persistence_and_scene() {
 fn recording_state_hud_args_and_drop_cleanup() {
     let options = RecordingOptions {
         output: Some("DP-1".into()),
-        region: Some(Rect { x: 10.0, y: 20.0, w: 101.0, h: 51.0 }),
+        region: Some(Rect {
+            x: 10.0,
+            y: 20.0,
+            w: 101.0,
+            h: 51.0,
+        }),
         mic: false,
         system: true,
         countdown: 3,
         fps: 30,
         encoder: RecordingEncoder::Software,
     };
-    let args = recording_args(Path::new("/tmp/out.mp4"), &options, (1920.0, 0.0), Some("/dev/dri/renderD128"));
+    let args = recording_args(
+        Path::new("/tmp/out.mp4"),
+        &options,
+        (1920.0, 0.0),
+        Some("/dev/dri/renderD128"),
+    );
     let args: Vec<String> = args
         .into_iter()
         .map(|arg| arg.to_string_lossy().into_owned())
@@ -375,16 +433,27 @@ fn recording_state_hud_args_and_drop_cleanup() {
         fps: 0,
         ..options.clone()
     };
-    let args: Vec<String> = recording_args(Path::new("/tmp/out.mp4"), &hardware, (0.0, 0.0), Some("/dev/dri/renderD128"))
-        .into_iter()
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .collect();
+    let args: Vec<String> = recording_args(
+        Path::new("/tmp/out.mp4"),
+        &hardware,
+        (0.0, 0.0),
+        Some("/dev/dri/renderD128"),
+    )
+    .into_iter()
+    .map(|arg| arg.to_string_lossy().into_owned())
+    .collect();
     assert!(args.windows(2).any(|pair| pair == ["-c", "h264_vaapi"]));
     assert!(!args.iter().any(|arg| arg == "-r"));
     assert_eq!(recording_clock(65), "1:05");
     assert_eq!(recording_clock(3661), "1:01:01");
-    assert_eq!(recording_file_name(0, 1), "recording_1970-01-01_00-00-00.mp4");
-    assert_eq!(recording_file_name(0, 2), "recording_1970-01-01_00-00-00-2.mp4");
+    assert_eq!(
+        recording_file_name(0, 1),
+        "recording_1970-01-01_00-00-00.mp4"
+    );
+    assert_eq!(
+        recording_file_name(0, 2),
+        "recording_1970-01-01_00-00-00-2.mp4"
+    );
 
     let mut controller = RecordingController::new();
     assert!(controller.arm(options.clone()));
@@ -393,7 +462,10 @@ fn recording_state_hud_args_and_drop_cleanup() {
     assert_eq!(controller.countdown, 2);
     controller.cancel();
     assert_eq!(controller.state, RecorderState::Idle);
-    assert!(controller.arm(RecordingOptions { countdown: 0, ..options.clone() }));
+    assert!(controller.arm(RecordingOptions {
+        countdown: 0,
+        ..options.clone()
+    }));
     assert!(controller.tick_countdown());
     assert!(controller.stop());
     assert_eq!(controller.state, RecorderState::Idle);
@@ -404,25 +476,39 @@ fn recording_state_hud_args_and_drop_cleanup() {
     controller.countdown = 3;
     let hud = compute_recording_hud_layout(&controller, 1920.0, 1080.0, &look, 80.0);
     assert!(hud.countdown.is_some());
-    assert!(hud.hit(
-        hud.countdown.unwrap().center().x,
-        hud.countdown.unwrap().center().y
-    ) == Some(RecordingAction::CancelCountdown));
+    assert!(
+        hud.hit(
+            hud.countdown.unwrap().center().x,
+            hud.countdown.unwrap().center().y
+        ) == Some(RecordingAction::CancelCountdown)
+    );
     controller.state = RecorderState::Recording;
     controller.options = options;
     controller.seconds = 65;
     let hud_scene = build_recording_hud_scene(&controller, 1920.0, 1080.0, &theme, &look, 80.0);
     assert!(hud_scene.layout.pill.w > 0.0);
-    assert!(hud_scene.layout.buttons.iter().any(|b| b.action == RecordingAction::Stop));
+    assert!(hud_scene
+        .layout
+        .buttons
+        .iter()
+        .any(|b| b.action == RecordingAction::Stop));
     let stop = hud_scene
         .layout
         .buttons
         .iter()
         .find(|b| b.action == RecordingAction::Stop)
         .unwrap();
-    assert_eq!(hud_scene.layout.hit(stop.rect.center().x, stop.rect.center().y), Some(RecordingAction::Stop));
+    assert_eq!(
+        hud_scene
+            .layout
+            .hit(stop.rect.center().x, stop.rect.center().y),
+        Some(RecordingAction::Stop)
+    );
     assert!(!hud_scene.items.is_empty());
-    assert_eq!(recording_indicator_label(&controller).as_deref(), Some("1:05"));
+    assert_eq!(
+        recording_indicator_label(&controller).as_deref(),
+        Some("1:05")
+    );
     assert!(!build_recording_indicator_scene(&controller, &theme, &look).is_empty());
     assert!(recording_indicator_width(&controller, &look) > 0.0);
 
@@ -471,9 +557,15 @@ fn capture_settings_schema_and_state_application() {
     assert_eq!(settings.record_fps, 60);
     assert_eq!(settings.record_encoder, RecordingEncoder::Hardware);
     assert!(settings.mic && !settings.system);
-    assert_eq!(settings.ocr_languages(), vec!["eng".to_owned(), "deu".to_owned()]);
+    assert_eq!(
+        settings.ocr_languages(),
+        vec!["eng".to_owned(), "deu".to_owned()]
+    );
     let home = Path::new("/home/miles");
-    assert_eq!(settings.shot_folder_for(home), PathBuf::from("/home/miles/Shots"));
+    assert_eq!(
+        settings.shot_folder_for(home),
+        PathBuf::from("/home/miles/Shots")
+    );
     assert_eq!(settings.record_folder_for(home), PathBuf::from("/tmp/rec"));
     settings.shot_folder.clear();
     settings.record_folder.clear();
@@ -503,9 +595,14 @@ fn capture_settings_schema_and_state_application() {
 
     let schema = capture_settings_schema();
     for key in CAPTURE_SETTINGS_KEYS {
-        assert!(schema.iter().any(|entry| entry.key == *key), "missing {key}");
+        assert!(
+            schema.iter().any(|entry| entry.key == *key),
+            "missing {key}"
+        );
     }
-    assert!(schema.iter().any(|entry| entry.kind == CaptureSettingKind::Chips));
+    assert!(schema
+        .iter()
+        .any(|entry| entry.kind == CaptureSettingKind::Chips));
     assert_eq!(CapturePreview::Card.key(), "preview");
 }
 
@@ -526,9 +623,8 @@ fn capture_settings_read_float_and_string_numbers() {
     assert_eq!(settings.record_fps, 60);
     assert_eq!(settings.record_encoder, RecordingEncoder::Software);
 
-    let settings = CaptureSettings::from_prefs_json(
-        br#"{"shotPreviewSeconds": "8", "recordFps": "30"}"#,
-    );
+    let settings =
+        CaptureSettings::from_prefs_json(br#"{"shotPreviewSeconds": "8", "recordFps": "30"}"#);
     assert_eq!(settings.shot_preview_seconds, 8);
     assert_eq!(settings.record_fps, 30);
 
@@ -616,10 +712,12 @@ fn preview_scene_has_extra_controls_hints_editor_and_toasts() {
     );
     let layout = compute_layout(&state, &look);
     assert_eq!(layout.style_buttons.len(), 10);
-    assert!(layout.hit_action(
-        layout.style_buttons[0].rect.center().x,
-        layout.style_buttons[0].rect.center().y
-    ) == Some(OverlayAction::SelectInk(0)));
+    assert!(
+        layout.hit_action(
+            layout.style_buttons[0].rect.center().x,
+            layout.style_buttons[0].rect.center().y
+        ) == Some(OverlayAction::SelectInk(0))
+    );
     // FAB exists on a wide viewport and maps to primary Save.
     let fab = layout.fab_button.as_ref().unwrap();
     assert_eq!(

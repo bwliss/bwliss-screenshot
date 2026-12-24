@@ -192,11 +192,9 @@ impl OverlayScene {
     }
 }
 
-
 pub fn format_dimensions(width: u32, height: u32) -> String {
     format!("{width} × {height}")
 }
-
 
 pub fn loupe_layout(
     state: &OverlayState,
@@ -342,9 +340,7 @@ pub fn layout_extra_row(
         .collect();
     let count = specs.len();
     let total_with = |widths: &[f32]| -> f32 {
-        pad * 2.0
-            + widths.iter().sum::<f32>()
-            + gap * (count.saturating_sub(1) as f32)
+        pad * 2.0 + widths.iter().sum::<f32>() + gap * (count.saturating_sub(1) as f32)
     };
     if count > 0 && total_with(&widths) > available {
         // Drop mode labels first, then shrink icon buttons uniformly.
@@ -429,4 +425,3 @@ pub fn place_extra_row(
     }
     rect
 }
-

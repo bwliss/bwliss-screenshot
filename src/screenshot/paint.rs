@@ -19,7 +19,11 @@ pub fn blend_coverage(
     if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 {
         return;
     }
-    let alpha = if alpha.is_finite() { alpha.clamp(0.0, 1.0) } else { 0.0 };
+    let alpha = if alpha.is_finite() {
+        alpha.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     if alpha <= 0.0 {
         return;
     }
@@ -61,7 +65,9 @@ pub fn draw_segment_on_crop(
     let min_x = (a.x.min(b.x) - radius - 1.0).floor().max(0.0) as i32;
     let max_x = (a.x.max(b.x) + radius + 1.0).ceil().min(width as f32 - 1.0) as i32;
     let min_y = (a.y.min(b.y) - radius - 1.0).floor().max(0.0) as i32;
-    let max_y = (a.y.max(b.y) + radius + 1.0).ceil().min(height as f32 - 1.0) as i32;
+    let max_y = (a.y.max(b.y) + radius + 1.0)
+        .ceil()
+        .min(height as f32 - 1.0) as i32;
     if max_x < min_x || max_y < min_y {
         return;
     }
@@ -283,13 +289,7 @@ pub fn draw_ellipse_stroke_on_crop(
     }
 }
 
-pub fn pixelate_region_on_crop(
-    pixels: &mut [u8],
-    width: u32,
-    height: u32,
-    rect: Rect,
-    block: u32,
-) {
+pub fn pixelate_region_on_crop(pixels: &mut [u8], width: u32, height: u32, rect: Rect, block: u32) {
     let x0 = rect.x.floor().max(0.0) as u32;
     let y0 = rect.y.floor().max(0.0) as u32;
     let x1 = (rect.x + rect.w).ceil().clamp(0.0, width as f32) as u32;
@@ -486,8 +486,25 @@ pub fn stroke_text_masks(
         [255u8, 255, 255]
     };
     let outline_alpha = if light_ink { 0.6 } else { 0.75 };
-    for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)] {
-        draw_masks_on_crop(pixels, width, height, masks, (dx, dy), outline, outline_alpha);
+    for (dx, dy) in [
+        (-1, 0),
+        (1, 0),
+        (0, -1),
+        (0, 1),
+        (-1, -1),
+        (1, -1),
+        (-1, 1),
+        (1, 1),
+    ] {
+        draw_masks_on_crop(
+            pixels,
+            width,
+            height,
+            masks,
+            (dx, dy),
+            outline,
+            outline_alpha,
+        );
     }
     draw_masks_on_crop(pixels, width, height, masks, (0, 0), rgb, 1.0);
 }
@@ -531,7 +548,11 @@ pub fn draw_centered_text_on_crop(
     stroke_text_masks(pixels, width, height, &shifted, rgb);
 }
 
-pub fn draw_annotation_on_crop(cropped: &mut FrozenImage, annotation: &Annotation, state: &OverlayState) {
+pub fn draw_annotation_on_crop(
+    cropped: &mut FrozenImage,
+    annotation: &Annotation,
+    state: &OverlayState,
+) {
     let capture = state.capture_pixels();
     let sx = state.image_width as f32 / state.viewport_width.max(1.0);
     let sy = state.image_height as f32 / state.viewport_height.max(1.0);
@@ -608,7 +629,9 @@ pub fn draw_annotation_on_crop(cropped: &mut FrozenImage, annotation: &Annotatio
                 h: box_rect.h * sy,
             };
             let radius = (6.0 * scale + size).min(mapped.w.min(mapped.h) * 0.5);
-            draw_rounded_rect_stroke_on_crop(pixels, width, height, mapped, radius, size, color, 1.0);
+            draw_rounded_rect_stroke_on_crop(
+                pixels, width, height, mapped, radius, size, color, 1.0,
+            );
         }
         AnnotationTool::Oval => {
             let box_rect = annotation.box_rect();

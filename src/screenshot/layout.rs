@@ -4,9 +4,9 @@
 use super::*;
 
 mod model;
-mod toolbar;
 mod scene;
+mod toolbar;
 
 pub use model::*;
-pub use toolbar::*;
 pub use scene::*;
+pub use toolbar::*;

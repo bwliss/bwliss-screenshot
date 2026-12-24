@@ -19,34 +19,34 @@ use cosmic_text::{
 };
 use serde::{Deserialize, Serialize};
 
+use bwliss_core::datetime::DateTime;
 use bwliss_core::kit::Kit;
 use configure_system::look::LookConfig;
 use glint::theme::ThemePalette;
-use bwliss_core::datetime::DateTime;
 
 // Submodules split out of the original monolithic capture module.
 mod capture;
-mod selection;
-mod overlay;
 mod layout;
-mod paint;
 mod ocr_pins;
+mod overlay;
+mod paint;
 mod recording;
+mod selection;
 
 #[allow(unused_imports)]
 pub use capture::*;
 #[allow(unused_imports)]
-pub use selection::*;
-#[allow(unused_imports)]
-pub use overlay::*;
-#[allow(unused_imports)]
 pub use layout::*;
-#[allow(unused_imports)]
-pub use paint::*;
 #[allow(unused_imports)]
 pub use ocr_pins::*;
 #[allow(unused_imports)]
+pub use overlay::*;
+#[allow(unused_imports)]
+pub use paint::*;
+#[allow(unused_imports)]
 pub use recording::*;
+#[allow(unused_imports)]
+pub use selection::*;
 
 /// Bundled font data so text annotation rasterization never depends on the
 /// host's font configuration.
@@ -91,7 +91,6 @@ impl std::error::Error for ScreenshotError {}
 fn io_error(context: &str, err: io::Error) -> ScreenshotError {
     ScreenshotError::new(format!("{context}: {err}"))
 }
-
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Grip(i8, i8);
@@ -405,18 +404,17 @@ impl CaptureSettings {
             return settings;
         };
         let read_bool = |key: &str, fallback: bool| {
-            value.get(key).and_then(serde_json::Value::as_bool).unwrap_or(fallback)
+            value
+                .get(key)
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(fallback)
         };
         // Lucid persists these as JSON integers, but values saved by
         // Bwliss's own number controls arrive as floats (`3.0`), and a
         // numeric string is one more spelling to survive. `as_u64`
         // alone drops every float, silently falling back to defaults.
-        let read_u32 = |key: &str, fallback: u32| {
-            value
-                .get(key)
-                .and_then(json_u32)
-                .unwrap_or(fallback)
-        };
+        let read_u32 =
+            |key: &str, fallback: u32| value.get(key).and_then(json_u32).unwrap_or(fallback);
         let read_str = |key: &str, fallback: &str| {
             value
                 .get(key)
@@ -433,8 +431,7 @@ impl CaptureSettings {
         };
         settings.shot_preview_seconds =
             read_u32("shotPreviewSeconds", read_u32("captureToastSeconds", 6));
-        settings.shot_save_file =
-            read_bool("shotSaveFile", read_bool("captureSave", true));
+        settings.shot_save_file = read_bool("shotSaveFile", read_bool("captureSave", true));
         settings.shot_folder = read_str("shotFolder", "");
         settings.shot_round_windows = read_bool("shotRoundWindows", true);
         settings.shot_loupe = read_bool("shotLoupe", read_bool("captureMagnifier", true));
@@ -541,7 +538,10 @@ impl CaptureSettings {
         state.snap_radius = state.snap_radius.max(0.0);
     }
 
-    pub fn capture_settings_from_state(state: &OverlayState, base: &CaptureSettings) -> CaptureSettings {
+    pub fn capture_settings_from_state(
+        state: &OverlayState,
+        base: &CaptureSettings,
+    ) -> CaptureSettings {
         let mut settings = base.clone();
         settings.markup = state.markup;
         settings.target = state.target.into();
@@ -827,10 +827,7 @@ pub fn save_selection(
 }
 
 /// Saves an already-cropped image into `$HOME/Pictures/Screenshots`.
-pub fn save_image_to_home(
-    image: &FrozenImage,
-    unix_secs: i64,
-) -> Result<PathBuf, ScreenshotError> {
+pub fn save_image_to_home(image: &FrozenImage, unix_secs: i64) -> Result<PathBuf, ScreenshotError> {
     let dir = screenshots_dir_from_env()?;
     save_png(&dir, unix_secs, image)
 }
@@ -953,10 +950,21 @@ pub fn build_shot_card_ui(
     hover: Option<ShotCardHit>,
     pressed: Option<ShotCardHit>,
 ) -> ShotCardUi {
-    let vw = if screen_w.is_finite() && screen_w > 0.0 { screen_w } else { 1280.0 };
-    let vh = if screen_h.is_finite() && screen_h > 0.0 { screen_h } else { 800.0 };
+    let vw = if screen_w.is_finite() && screen_w > 0.0 {
+        screen_w
+    } else {
+        1280.0
+    };
+    let vh = if screen_h.is_finite() && screen_h > 0.0 {
+        screen_h
+    } else {
+        800.0
+    };
     let margin = look.dp(16.0).max(8.0);
-    let card_w = look.dp(352.0).max(240.0).min((vw - margin * 2.0).max(200.0));
+    let card_w = look
+        .dp(352.0)
+        .max(240.0)
+        .min((vw - margin * 2.0).max(200.0));
     let pad = look.dp(8.0).max(4.0);
     let thumb_w = (card_w - pad * 2.0).max(60.0);
     let thumb_h = if entry.width > 0 && entry.height > 0 {
@@ -996,9 +1004,15 @@ pub fn build_shot_card_ui(
     {
         let btn_h = actions_h;
         let markup_label_w = text_width("Mark up", look.fs(13.0).max(10.0));
-        let markup_w = look.dp(20.0) + look.dp(20.0) + look.dp(8.0) + markup_label_w + look.dp(16.0);
+        let markup_w =
+            look.dp(20.0) + look.dp(20.0) + look.dp(8.0) + markup_label_w + look.dp(16.0);
         let mut x = thumb.x;
-        markup_button = Rect { x, y: actions_y, w: markup_w, h: btn_h };
+        markup_button = Rect {
+            x,
+            y: actions_y,
+            w: markup_w,
+            h: btn_h,
+        };
         buttons.push((ShotCardHit::Markup, markup_button));
         x += markup_w + look.dp(6.0).max(3.0);
         let icon_btn = look.dp(40.0).max(28.0);
@@ -1006,7 +1020,12 @@ pub fn build_shot_card_ui(
         for hit in [ShotCardHit::Copy, ShotCardHit::Pin, ShotCardHit::Ocr] {
             buttons.push((
                 hit,
-                Rect { x, y: actions_y + (btn_h - icon_btn) * 0.5, w: icon_btn, h: icon_btn },
+                Rect {
+                    x,
+                    y: actions_y + (btn_h - icon_btn) * 0.5,
+                    w: icon_btn,
+                    h: icon_btn,
+                },
             ));
             x += icon_btn + icon_gap;
         }
@@ -1017,12 +1036,22 @@ pub fn build_shot_card_ui(
         };
         buttons.push((
             save_hit,
-            Rect { x, y: actions_y + (btn_h - icon_btn) * 0.5, w: icon_btn, h: icon_btn },
+            Rect {
+                x,
+                y: actions_y + (btn_h - icon_btn) * 0.5,
+                w: icon_btn,
+                h: icon_btn,
+            },
         ));
         x += icon_btn + icon_gap;
         buttons.push((
             ShotCardHit::Delete,
-            Rect { x, y: actions_y + (btn_h - icon_btn) * 0.5, w: icon_btn, h: icon_btn },
+            Rect {
+                x,
+                y: actions_y + (btn_h - icon_btn) * 0.5,
+                w: icon_btn,
+                h: icon_btn,
+            },
         ));
     }
 
@@ -1087,7 +1116,11 @@ pub fn build_shot_card_ui(
         parts.push(shot_card_size_text(entry.bytes));
     }
     if parts.is_empty() {
-        if let Some(name) = entry.path.file_name().map(|n| n.to_string_lossy().into_owned()) {
+        if let Some(name) = entry
+            .path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+        {
             parts.push(name);
         }
     }
@@ -1095,7 +1128,10 @@ pub fn build_shot_card_ui(
     let text_w = (close_rect.x - look.dp(8.0).max(4.0) - text_x).max(40.0);
     items.push(ShotDrawItem::Text {
         x: text_x,
-        y: text_vcenter(info_y + info_h * 0.5 - shot_line_height(title_size) * 0.5, title_size),
+        y: text_vcenter(
+            info_y + info_h * 0.5 - shot_line_height(title_size) * 0.5,
+            title_size,
+        ),
         text: shot_capped_text(&title, text_w, title_size),
         size: title_size,
         weight: 600,
@@ -1109,7 +1145,10 @@ pub fn build_shot_card_ui(
     });
     items.push(ShotDrawItem::Text {
         x: text_x,
-        y: text_vcenter(info_y + info_h * 0.5 + shot_line_height(title_size) * 0.5, meta_size),
+        y: text_vcenter(
+            info_y + info_h * 0.5 + shot_line_height(title_size) * 0.5,
+            meta_size,
+        ),
         text: shot_capped_text(&parts.join("  ·  "), text_w, meta_size),
         size: meta_size,
         weight: 450,
@@ -1234,24 +1273,15 @@ pub fn build_shot_card_ui(
                         rect.w,
                         rect.h,
                         rect.h * 0.5,
-                        with_alpha(
-                            on_surface,
-                            if is_pressed { 0.14 } else { 0.08 },
-                        ),
+                        with_alpha(on_surface, if is_pressed { 0.14 } else { 0.08 }),
                     );
                 }
                 let (icon, ink) = match hit {
-                    ShotCardHit::Copy => {
-                        ("content_copy".to_owned(), on_surface_variant)
-                    }
+                    ShotCardHit::Copy => ("content_copy".to_owned(), on_surface_variant),
                     ShotCardHit::Pin => ("keep".to_owned(), on_surface_variant),
-                    ShotCardHit::Ocr => {
-                        ("document_scanner".to_owned(), on_surface_variant)
-                    }
+                    ShotCardHit::Ocr => ("document_scanner".to_owned(), on_surface_variant),
                     ShotCardHit::Save => ("save".to_owned(), on_surface_variant),
-                    ShotCardHit::Folder => {
-                        ("folder_open".to_owned(), on_surface_variant)
-                    }
+                    ShotCardHit::Folder => ("folder_open".to_owned(), on_surface_variant),
                     ShotCardHit::Delete => {
                         if armed {
                             (
@@ -1286,7 +1316,8 @@ pub fn build_shot_card_ui(
         buttons: buttons.clone(),
         close: close_rect,
     };
-    let mut hits: Vec<(Rect, ShotCardHit)> = buttons.iter().map(|(hit, rect)| (*rect, *hit)).collect();
+    let mut hits: Vec<(Rect, ShotCardHit)> =
+        buttons.iter().map(|(hit, rect)| (*rect, *hit)).collect();
     hits.push((close_rect, ShotCardHit::Close));
     hits.push((thumb, ShotCardHit::Open));
     ShotCardUi {

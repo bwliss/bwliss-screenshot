@@ -200,7 +200,11 @@ pub fn compute_layout_inner(
             });
             mode_specs.push(ExtraSpec {
                 action: OverlayAction::ToggleSystem,
-                icon: if state.system { "volume_up" } else { "volume_off" },
+                icon: if state.system {
+                    "volume_up"
+                } else {
+                    "volume_off"
+                },
                 label: "System audio",
                 active: state.system,
                 danger: false,
@@ -551,25 +555,15 @@ pub fn compute_layout_inner(
     let loupe = loupe_layout(state, look, live_sample);
     let text_editor = state.text_input.as_ref().map(|input| {
         let editor_text_size = look.fs(13.0).max(10.0);
-        let width = (text_width(&input.text, input.size)
-            + look.dp(14.0)
-            + editor_text_size * 0.7)
+        let width = (text_width(&input.text, input.size) + look.dp(14.0) + editor_text_size * 0.7)
             .max(look.dp(40.0))
             .min(vw - look.dp(16.0));
         let height = (input.size * LINE_HEIGHT_FACTOR + look.dp(12.0))
             .max(look.dp(28.0))
             .min(vh - look.dp(16.0));
         Rect {
-            x: input
-                .position
-                .x
-                .clamp(0.0, (vw - width).max(0.0))
-                .round(),
-            y: input
-                .position
-                .y
-                .clamp(0.0, (vh - height).max(0.0))
-                .round(),
+            x: input.position.x.clamp(0.0, (vw - width).max(0.0)).round(),
+            y: input.position.y.clamp(0.0, (vh - height).max(0.0)).round(),
             w: width.round(),
             h: height.round(),
         }
@@ -591,7 +585,12 @@ pub fn compute_layout_inner(
         }
         .clamp(0.0, (vh - h).max(0.0))
         .round();
-        Some(Rect { x, y, w: w.round(), h: h.round() })
+        Some(Rect {
+            x,
+            y,
+            w: w.round(),
+            h: h.round(),
+        })
     } else {
         None
     };
@@ -665,5 +664,3 @@ pub fn target_label(target: OverlayTarget) -> &'static str {
 pub fn compute_layout(state: &OverlayState, look: &LookConfig) -> OverlayLayout {
     compute_layout_inner(state, look, None)
 }
-
-

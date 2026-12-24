@@ -116,7 +116,8 @@ pub fn ocr_is_list_marker(text: &str) -> bool {
     let Some(first) = trimmed.chars().next() else {
         return false;
     };
-    if "-‐‑–—•∙●○◦▪▫■□‣⁃*+>»«©°→✓✔✗✘☐☑".contains(first) {
+    if "-‐‑–—•∙●○◦▪▫■□‣⁃*+>»«©°→✓✔✗✘☐☑".contains(first)
+    {
         return true;
     }
     let rest = trimmed.trim_start_matches('(');
@@ -219,7 +220,9 @@ pub fn reflow_ocr_words(words: &[OcrWord]) -> String {
     let alnum_advances: Vec<f32> = lines
         .iter()
         .flat_map(|line| line.items.iter())
-        .filter(|item| item.text.chars().count() >= 3 && item.text.chars().any(|c| c.is_alphanumeric()))
+        .filter(|item| {
+            item.text.chars().count() >= 3 && item.text.chars().any(|c| c.is_alphanumeric())
+        })
         .map(|item| item.w as f32 / item.text.chars().count().max(1) as f32)
         .collect();
     let mono = if alnum_advances.len() >= 4 {
@@ -371,8 +374,7 @@ pub fn ocr_upscale_gray(image: &FrozenImage, invert: bool) -> Result<FrozenImage
     let pixels_per_scale = u64::from(image.width) * u64::from(image.height);
     if pixels_per_scale > 0 {
         while scale > 1
-            && pixels_per_scale
-                .saturating_mul(u64::from(scale) * u64::from(scale))
+            && pixels_per_scale.saturating_mul(u64::from(scale) * u64::from(scale))
                 > MAX_FROZEN_PIXELS
         {
             scale -= 1;
@@ -461,7 +463,11 @@ pub fn ocr_barcodes(shot_path: &Path) -> Vec<String> {
 /// well as dark-on-light text. Missing `tesseract` returns `NoTool` instead
 /// of failing the capture flow.
 pub fn extract_text(image: &FrozenImage, lang: &str) -> OcrResult {
-    let lang = if lang.trim().is_empty() { "eng" } else { lang.trim() };
+    let lang = if lang.trim().is_empty() {
+        "eng"
+    } else {
+        lang.trim()
+    };
     let serial = OCR_TEMP_SERIAL.fetch_add(1, Ordering::Relaxed);
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -514,7 +520,10 @@ pub fn extract_text(image: &FrozenImage, lang: &str) -> OcrResult {
     };
     let grey_path = guard.path.join("up.png");
     let inverted_path = guard.path.join("inv.png");
-    if let Err(err) = grey.write_png(&grey_path).and_then(|_| inverted.write_png(&inverted_path)) {
+    if let Err(err) = grey
+        .write_png(&grey_path)
+        .and_then(|_| inverted.write_png(&inverted_path))
+    {
         let _ = err;
         return OcrResult {
             status: OcrStatus::Fail,
@@ -680,9 +689,7 @@ pub fn copy_text_to_clipboard(text: &str) -> bool {
 }
 
 pub fn copy_ocr_result(result: &OcrResult) -> bool {
-    result
-        .clipboard_value()
-        .is_some_and(copy_text_to_clipboard)
+    result.clipboard_value().is_some_and(copy_text_to_clipboard)
 }
 
 // ---------------------------------------------------------------------------
@@ -862,8 +869,16 @@ impl PinBoard {
         let Some(pin) = self.pin_mut(id) else {
             return false;
         };
-        pin.x = if (pin.x + dx).is_finite() { pin.x + dx } else { pin.x };
-        pin.y = if (pin.y + dy).is_finite() { pin.y + dy } else { pin.y };
+        pin.x = if (pin.x + dx).is_finite() {
+            pin.x + dx
+        } else {
+            pin.x
+        };
+        pin.y = if (pin.y + dy).is_finite() {
+            pin.y + dy
+        } else {
+            pin.y
+        };
         self.rev = self.rev.saturating_add(1);
         true
     }

@@ -421,8 +421,14 @@ fn toolbar_hits_keys_and_high_placement_follow_state() {
     assert!(layout.mode_bar.w > 0.0);
     assert!(!layout.mode_buttons.is_empty());
     for button in &layout.mode_buttons {
-        assert!(button.rect.x >= layout.mode_bar.x && button.rect.x + button.rect.w <= layout.mode_bar.x + layout.mode_bar.w);
-        assert!(button.rect.y >= layout.mode_bar.y && button.rect.y + button.rect.h <= layout.mode_bar.y + layout.mode_bar.h);
+        assert!(
+            button.rect.x >= layout.mode_bar.x
+                && button.rect.x + button.rect.w <= layout.mode_bar.x + layout.mode_bar.w
+        );
+        assert!(
+            button.rect.y >= layout.mode_bar.y
+                && button.rect.y + button.rect.h <= layout.mode_bar.y + layout.mode_bar.h
+        );
         let c = button.rect.center();
         assert_eq!(layout.hit_action(c.x, c.y), Some(button.action));
     }
@@ -457,9 +463,18 @@ fn shot_card_sits_bottom_right_with_working_hits_and_preview_stage_dims() {
     assert!((card.right() - (1280.0 - 16.0)).abs() < 1.0);
     assert!((card.bottom() - (800.0 - 16.0)).abs() < 1.0);
     let markup = ui.layout.markup_button;
-    assert_eq!(ui.hit_test(markup.cx(), markup.cy()), Some(ShotCardHit::Markup));
-    assert_eq!(ui.hit_test(ui.layout.close.cx(), ui.layout.close.cy()), Some(ShotCardHit::Close));
-    assert_eq!(ui.hit_test(ui.layout.thumb.cx(), ui.layout.thumb.cy()), Some(ShotCardHit::Open));
+    assert_eq!(
+        ui.hit_test(markup.cx(), markup.cy()),
+        Some(ShotCardHit::Markup)
+    );
+    assert_eq!(
+        ui.hit_test(ui.layout.close.cx(), ui.layout.close.cy()),
+        Some(ShotCardHit::Close)
+    );
+    assert_eq!(
+        ui.hit_test(ui.layout.thumb.cx(), ui.layout.thumb.cy()),
+        Some(ShotCardHit::Open)
+    );
     assert!(ui.items.iter().any(|item| matches!(
         item,
         ShotDrawItem::Image { source, .. } if source == "/tmp/shot.png"
@@ -470,7 +485,12 @@ fn shot_card_sits_bottom_right_with_working_hits_and_preview_stage_dims() {
     state.preview = true;
     state.markup = true;
     state.phase = OverlayPhase::Selected;
-    state.selection = Selection { x: 240.0, y: 120.0, w: 800.0, h: 400.0 };
+    state.selection = Selection {
+        x: 240.0,
+        y: 120.0,
+        w: 800.0,
+        h: 400.0,
+    };
     let scene = build_overlay_scene(&state, &theme, &look);
     assert!(matches!(
         &scene.items[0],

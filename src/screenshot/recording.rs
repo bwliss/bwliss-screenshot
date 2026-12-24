@@ -130,9 +130,15 @@ pub fn recording_args(
         push(&mut args, "-o");
         push(&mut args, output);
     }
-    if let Some(region) = options.region.filter(|region| region.w >= 2.0 && region.h >= 2.0) {
+    if let Some(region) = options
+        .region
+        .filter(|region| region.w >= 2.0 && region.h >= 2.0)
+    {
         push(&mut args, "-g");
-        args.push(OsString::from(recording_geometry_arg(monitor_origin, region)));
+        args.push(OsString::from(recording_geometry_arg(
+            monitor_origin,
+            region,
+        )));
     }
     let effective_vaapi = match options.encoder {
         RecordingEncoder::Software => false,
@@ -185,7 +191,6 @@ pub fn recording_part_path(target: &Path, part: u32) -> PathBuf {
     parent.join(format!(".{stem}.part{part}.mp4"))
 }
 
-
 impl Default for RecordingController {
     fn default() -> Self {
         Self::new()
@@ -222,9 +227,9 @@ impl RecordingController {
         if self.state != RecorderState::Idle {
             return false;
         }
-        options.region = options
-            .region
-            .filter(|region| region.w >= 2.0 && region.h >= 2.0 && region.w.is_finite() && region.h.is_finite());
+        options.region = options.region.filter(|region| {
+            region.w >= 2.0 && region.h >= 2.0 && region.w.is_finite() && region.h.is_finite()
+        });
         self.options = options;
         self.countdown = self.options.countdown;
         self.state = RecorderState::Countdown;
@@ -398,7 +403,8 @@ impl RecordingController {
     }
 
     pub fn pause(&mut self) -> bool {
-        if self.state != RecorderState::Recording || self.pending.is_some() || self.child.is_none() {
+        if self.state != RecorderState::Recording || self.pending.is_some() || self.child.is_none()
+        {
             return false;
         }
         self.pending = Some(RecorderPending::Pause);
@@ -573,8 +579,7 @@ impl RecordingController {
                         let _ = fs::remove_file(segment);
                     }
                 } else if self.last_error.is_none() {
-                    self.last_error =
-                        Some("The recording could not be put together".to_owned());
+                    self.last_error = Some("The recording could not be put together".to_owned());
                 }
             } else if let Some(only) = self.segments.first().cloned() {
                 if only != *target && only.exists() {
@@ -754,12 +759,7 @@ pub fn compute_recording_hud_layout(
             .min(viewport_height.max(96.0))
             .max(96.0);
         let center = region
-            .map(|region| {
-                (
-                    region.x + region.w * 0.5,
-                    region.y + region.h * 0.5,
-                )
-            })
+            .map(|region| (region.x + region.w * 0.5, region.y + region.h * 0.5))
             .unwrap_or((viewport_width * 0.5, viewport_height * 0.5));
         let bx = (center.0 - badge * 0.5)
             .clamp(0.0, (viewport_width - badge).max(0.0))
@@ -807,16 +807,12 @@ pub fn compute_recording_hud_layout(
     let gap = look.dp(4.0).max(2.0);
     let pad = look.dp(8.0).max(4.0);
     let item = look.dp(40.0).max(28.0);
-    let stop_w = (look.dp(24.0) + look.dp(18.0) + look.dp(6.0)
-        + text_width("Stop", clock_size))
-    .max(look.dp(64.0));
+    let stop_w = (look.dp(24.0) + look.dp(18.0) + look.dp(6.0) + text_width("Stop", clock_size))
+        .max(look.dp(64.0));
     let clock_w = if saving {
         look.dp(32.0).max(20.0) + look.dp(10.0) + text_width(&clock_text, clock_size)
     } else {
-        look.dp(10.0)
-            + look.dp(8.0)
-            + text_width(&clock_text, clock_size)
-            + look.dp(20.0)
+        look.dp(10.0) + look.dp(8.0) + text_width(&clock_text, clock_size) + look.dp(20.0)
     };
     let pill_h = look.dp(56.0).max(40.0);
     let pill_w = if saving {
@@ -826,12 +822,13 @@ pub fn compute_recording_hud_layout(
     };
     let rest_x = if let Some(region) = region {
         (region.x + region.w * 0.5 - pill_w * 0.5)
-            .clamp(look.dp(14.0), (viewport_width - pill_w - look.dp(14.0)).max(look.dp(14.0)))
+            .clamp(
+                look.dp(14.0),
+                (viewport_width - pill_w - look.dp(14.0)).max(look.dp(14.0)),
+            )
             .round()
     } else {
-        ((viewport_width - pill_w) * 0.5)
-            .max(look.dp(14.0))
-            .round()
+        ((viewport_width - pill_w) * 0.5).max(look.dp(14.0)).round()
     };
     let rest_y = if let Some(region) = region {
         let below = region.y + region.h + look.dp(14.0);
@@ -901,7 +898,11 @@ pub fn compute_recording_hud_layout(
         push_button(
             RecordingAction::ToggleMic,
             item,
-            if controller.options.mic { "mic" } else { "mic_off" },
+            if controller.options.mic {
+                "mic"
+            } else {
+                "mic_off"
+            },
             if controller.options.mic {
                 "The microphone is in it"
             } else {
@@ -926,14 +927,7 @@ pub fn compute_recording_hud_layout(
             controller.options.system,
             false,
         );
-        push_button(
-            RecordingAction::Stop,
-            stop_w,
-            "stop",
-            "Stop",
-            false,
-            true,
-        );
+        push_button(RecordingAction::Stop, stop_w, "stop", "Stop", false, true);
         push_button(
             RecordingAction::Hide,
             item,

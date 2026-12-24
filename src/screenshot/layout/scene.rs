@@ -161,8 +161,7 @@ pub fn build_overlay_scene_inner(
                 .max(look.dp(56.0))
                 .min(vw - look.dp(16.0));
             let chip_h = look.dp(28.0).max(20.0);
-            let chip_x = (rect.x + rect.w * 0.5 - chip_w * 0.5)
-                .clamp(0.0, (vw - chip_w).max(0.0));
+            let chip_x = (rect.x + rect.w * 0.5 - chip_w * 0.5).clamp(0.0, (vw - chip_w).max(0.0));
             let below = rect.y + rect.h + look.dp(12.0);
             let chip_y = if below + chip_h + look.dp(20.0) <= vh {
                 below
@@ -267,8 +266,7 @@ pub fn build_overlay_scene_inner(
         }
     }
 
-    let show_handles = (state.phase == OverlayPhase::Selected
-        || state.adjustment.is_some())
+    let show_handles = (state.phase == OverlayPhase::Selected || state.adjustment.is_some())
         && state.draft.is_none()
         && state.text_input.is_none()
         && (!state.is_marking() || state.tool == AnnotationTool::Move);
@@ -396,7 +394,9 @@ pub fn build_overlay_scene_inner(
             anchor: ShotTextAnchor::Start,
         });
         let caret_x = text_x + text_width(&input.text, text_size);
-        let caret_h = (text_size * LINE_HEIGHT_FACTOR).min(editor.h - look.dp(6.0)).max(4.0);
+        let caret_h = (text_size * LINE_HEIGHT_FACTOR)
+            .min(editor.h - look.dp(6.0))
+            .max(4.0);
         push_rect(
             &mut items,
             caret_x.round(),
@@ -751,10 +751,7 @@ pub fn build_overlay_scene_inner(
                 [0.0, 0.0, 0.0, 0.14],
             );
         }
-        let light_pick = loupe
-            .sample
-            .map(|rgb| luma_rgb(rgb) > 0.6)
-            .unwrap_or(false);
+        let light_pick = loupe.sample.map(|rgb| luma_rgb(rgb) > 0.6).unwrap_or(false);
         let cell_x = lens.x + loupe.half as f32 * loupe.zoom;
         let cell_y = lens.y + loupe.half as f32 * loupe.zoom;
         items.push(ShotDrawItem::Rect {
@@ -1211,7 +1208,11 @@ pub fn push_annotation_preview(
     );
     if !is_stroke {
         let b = annotation.bounds();
-        if b.x + b.w < clip.x || b.y + b.h < clip.y || b.x > clip.x + clip.w || b.y > clip.y + clip.h {
+        if b.x + b.w < clip.x
+            || b.y + b.h < clip.y
+            || b.x > clip.x + clip.w
+            || b.y > clip.y + clip.h
+        {
             return;
         }
     }
@@ -1265,7 +1266,13 @@ pub fn push_annotation_preview(
                 },
                 Point { x: end.x, y: end.y },
             ];
-            let shaft = vec![start, Point { x: neck_x, y: neck_y }];
+            let shaft = vec![
+                start,
+                Point {
+                    x: neck_x,
+                    y: neck_y,
+                },
+            ];
             items.push(ShotDrawItem::Polyline {
                 paths: vec![shaft, head_path],
                 width: annotation.size.max(1.0),
@@ -1279,7 +1286,8 @@ pub fn push_annotation_preview(
                     y: box_rect.y,
                     w: box_rect.w,
                     h: box_rect.h,
-                    radii: [(look.dp(6.0) + annotation.size).min(box_rect.w.min(box_rect.h) * 0.5); 4],
+                    radii: [(look.dp(6.0) + annotation.size).min(box_rect.w.min(box_rect.h) * 0.5);
+                        4],
                     fill: [0.0, 0.0, 0.0, 0.0],
                     border: Some((annotation.size.max(1.0), color)),
                 });
@@ -1366,7 +1374,9 @@ pub fn push_annotation_preview(
                             let py0 = (y * sy).floor().max(0.0) as u32;
                             let pw = ((cell_w * sx).ceil() as u32).max(1);
                             let ph = ((cell_h * sy).ceil() as u32).max(1);
-                            let rgb = image.average_rgb(px0, py0, pw, ph).unwrap_or(theme.surface_container_highest);
+                            let rgb = image
+                                .average_rgb(px0, py0, pw, ph)
+                                .unwrap_or(theme.surface_container_highest);
                             push_rect(
                                 items,
                                 x,

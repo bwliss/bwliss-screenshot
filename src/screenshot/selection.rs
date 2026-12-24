@@ -21,7 +21,6 @@ pub struct Selection {
     pub h: f32,
 }
 
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PixelRect {
     pub x: u32,
