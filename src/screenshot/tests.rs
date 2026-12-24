@@ -480,7 +480,7 @@ fn shot_card_sits_bottom_right_with_working_hits_and_preview_stage_dims() {
         ShotDrawItem::Image { source, .. } if source == "/tmp/shot.png"
     )));
 
-    // Preview stage: dim first, then the centred image at the selection.
+    // Preview stage: dim strips surround the centred image without covering it.
     let mut state = OverlayState::new("/tmp/shot.png", 800, 400, 1280.0, 800.0);
     state.preview = true;
     state.markup = true;
@@ -494,8 +494,25 @@ fn shot_card_sits_bottom_right_with_working_hits_and_preview_stage_dims() {
     let scene = build_overlay_scene(&state, &theme, &look);
     assert!(matches!(
         &scene.items[0],
-        ShotDrawItem::Rect { fill, .. } if (fill[3] - 0.45).abs() < 1e-3
+        ShotDrawItem::Rect { x, y, w, h, fill, .. }
+            if *x == 0.0 && *y == 0.0 && *w == 1280.0 && *h == 120.0 && fill[3] > 0.4
     ));
+    let image_covers_interior = scene.items.iter().any(|item| match item {
+        ShotDrawItem::Rect {
+            x, y, w, h, fill, ..
+        } if fill[3] > 0.0 => {
+            let ix0 = x.max(240.0);
+            let iy0 = y.max(120.0);
+            let ix1 = (x + w).min(1040.0);
+            let iy1 = (y + h).min(520.0);
+            ix1 > ix0 + 1.0 && iy1 > iy0 + 1.0
+        }
+        _ => false,
+    });
+    assert!(
+        !image_covers_interior,
+        "preview scrim must not cover the captured image"
+    );
     assert!(scene.items.iter().any(|item| matches!(
         item,
         ShotDrawItem::Image { x, y, w, h, .. } if *x == 240.0 && *y == 120.0 && *w == 800.0 && *h == 400.0
@@ -506,7 +523,9 @@ fn shot_card_sits_bottom_right_with_working_hits_and_preview_stage_dims() {
 fn scene_has_frozen_image_crosshair_frame_and_toolbar_controls() {
     let look = LookConfig::default();
     let theme = ThemePalette::default();
-    let mut state = OverlayState::new("/run/lucid/freeze.png", 1600, 900, 800.0, 450.0);
+    // A realistic desktop width: the single pill keeps its labels here
+    // (at 800px it shrinks to icon-only, covered by the geometry tests).
+    let mut state = OverlayState::new("/run/lucid/freeze.png", 1600, 900, 1280.0, 720.0);
 
     // Select phase: pointer draws primary crosshair guides.
     state.pointer_move(123.4, 56.7);
@@ -522,7 +541,7 @@ fn scene_has_frozen_image_crosshair_frame_and_toolbar_controls() {
             alpha,
             ..
         } => {
-            assert_eq!((*x, *y, *w, *h, *alpha), (0.0, 0.0, 800.0, 450.0, 1.0));
+            assert_eq!((*x, *y, *w, *h, *alpha), (0.0, 0.0, 1280.0, 720.0, 1.0));
             assert_eq!(source, "/run/lucid/freeze.png");
         }
         other => panic!("first item should be frozen frame, got {other:?}"),
@@ -531,12 +550,12 @@ fn scene_has_frozen_image_crosshair_frame_and_toolbar_controls() {
     assert!(scene.items.iter().any(|item| matches!(
         item,
         ShotDrawItem::Rect { x, y, w, h, fill, .. }
-            if *x == 123.4f32.round() && *y == 0.0 && *w == 1.0 && *h == 450.0 && *fill == guide_color
+            if *x == 123.4f32.round() && *y == 0.0 && *w == 1.0 && *h == 720.0 && *fill == guide_color
     )));
     assert!(scene.items.iter().any(|item| matches!(
         item,
         ShotDrawItem::Rect { x, y, w, h, fill, .. }
-            if *x == 0.0 && *y == 56.7f32.round() && *w == 800.0 && *h == 1.0 && *fill == guide_color
+            if *x == 0.0 && *y == 56.7f32.round() && *w == 1280.0 && *h == 1.0 && *fill == guide_color
     )));
 
     // Selected phase: crosshair is gone, frame + brackets + controls appear.
@@ -552,10 +571,10 @@ fn scene_has_frozen_image_crosshair_frame_and_toolbar_controls() {
         ShotDrawItem::Rect { border: Some((2.0, color)), .. } if *color == rgba(theme.primary, 1.0)
     )));
     let layout = &scene.layout;
-    assert_eq!(layout.size_text, "400 × 240");
+    assert_eq!(layout.size_text, "250 × 150");
     assert!(scene.items.iter().any(|item| matches!(
         item,
-        ShotDrawItem::Text { text, .. } if text == "400 × 240"
+        ShotDrawItem::Text { text, .. } if text == "250 × 150"
     )));
     for label in ["Save", "Copy", "Cancel"] {
         assert!(scene.items.iter().any(|item| matches!(
@@ -578,4 +597,270 @@ fn scene_has_frozen_image_crosshair_frame_and_toolbar_controls() {
         let center = button.rect.center();
         assert_eq!(scene.hit(center.x, center.y), Some(expected));
     }
+}
+
+fn assert_pill_contains_its_controls(state: &OverlayState, look: &LookConfig) {
+    let layout = compute_layout(state, look);
+    let pill = layout.toolbar;
+    assert!(
+        pill.x >= 0.0 && pill.y >= 0.0,
+        "pill escapes top-left: {pill:?}"
+    );
+    assert!(
+        pill.x + pill.w <= state.viewport_width + 1.0
+            && pill.y + pill.h <= state.viewport_height + 1.0,
+        "pill escapes bottom-right: {pill:?} in {}x{}",
+        state.viewport_width,
+        state.viewport_height
+    );
+    let mut rects: Vec<Rect> = Vec::new();
+    rects.extend(layout.buttons.iter().map(|b| b.rect));
+    rects.extend(layout.mode_buttons.iter().map(|b| b.rect));
+    rects.extend(layout.editor_buttons.iter().map(|b| b.rect));
+    if layout.size_chip.w > 0.0 {
+        rects.push(layout.size_chip);
+    }
+    for rect in &rects {
+        assert!(
+            rect.x >= pill.x - 0.01
+                && rect.y >= pill.y - 0.01
+                && rect.x + rect.w <= pill.x + pill.w + 0.01
+                && rect.y + rect.h <= pill.y + pill.h + 0.01,
+            "control {rect:?} outside pill {pill:?}"
+        );
+    }
+    for i in 0..rects.len() {
+        for j in (i + 1)..rects.len() {
+            let (a, b) = (rects[i], rects[j]);
+            let overlap_x = (a.x + a.w - b.x).min(b.x + b.w - a.x);
+            let overlap_y = (a.y + a.h - b.y).min(b.y + b.h - a.y);
+            assert!(
+                overlap_x <= 0.01 || overlap_y <= 0.01,
+                "controls overlap inside pill: {a:?} vs {b:?}"
+            );
+        }
+    }
+    if layout.fab.w > 0.0 {
+        let gap = layout.fab.x - (pill.x + pill.w);
+        assert!(
+            (gap - look.dp(8.0)).abs() < 1.5,
+            "FAB not attached to pill: gap {gap} pill {pill:?} fab {:?}",
+            layout.fab
+        );
+        assert!(
+            (layout.fab.center().y - pill.center().y).abs() < 1.0,
+            "FAB not vertically centred on pill"
+        );
+        assert!(layout.fab.x + layout.fab.w <= state.viewport_width + 1.0);
+    }
+}
+
+#[test]
+fn unified_pill_never_overlaps_its_rows_at_any_scale() {
+    let look = LookConfig::default();
+    // Wide select, selected and marking-up stages share one pill.
+    let mut wide = OverlayState::new("/tmp/f.png", 1920, 1080, 1920.0, 1080.0);
+    assert_pill_contains_its_controls(&wide, &look);
+    wide.pointer_down(200.0, 200.0);
+    wide.pointer_up(900.0, 700.0);
+    assert_pill_contains_its_controls(&wide, &look);
+    wide.toggle_markup();
+    assert!(wide.is_marking());
+    assert_pill_contains_its_controls(&wide, &look);
+    // Small laptop width: labels drop, geometry still holds.
+    let mut small = OverlayState::new("/tmp/f.png", 1600, 900, 800.0, 450.0);
+    small.pointer_down(100.0, 80.0);
+    small.pointer_up(400.0, 300.0);
+    assert_pill_contains_its_controls(&small, &look);
+    small.toggle_markup();
+    assert_pill_contains_its_controls(&small, &look);
+    // Tiny width: everything shrinks/drops to fit the viewport.
+    let tiny = OverlayState::new("/tmp/f.png", 320, 240, 320.0, 240.0);
+    assert_pill_contains_its_controls(&tiny, &look);
+
+    // Low pill rests above the dock band: bottom = vh - dockBand - 40dp.
+    let band = look.dp(look.dock.icon_size) + look.dp(20.0) + look.dock_bottom_margin_px();
+    let layout = compute_layout(
+        &OverlayState::new("/tmp/f.png", 1920, 1080, 1920.0, 1080.0),
+        &look,
+    );
+    let expected_bottom = 1080.0 - band - look.dp(40.0);
+    assert!(
+        (layout.toolbar.bottom() - expected_bottom).abs() < 1.5,
+        "low pill bottom {} != expected {expected_bottom}",
+        layout.toolbar.bottom()
+    );
+}
+
+#[test]
+fn hint_sits_opposite_the_pill_and_clear_of_the_selection() {
+    let look = LookConfig::default();
+    // Toast over a selection whose top the top-edge hint would cover:
+    // it must move below the selection instead of sitting on it.
+    let mut state = OverlayState::new("/tmp/f.png", 1920, 1080, 1920.0, 1080.0);
+    state.pointer_down(600.0, 20.0);
+    state.pointer_up(1000.0, 320.0);
+    state.set_toast("Saved", "check_circle", false);
+    let layout = compute_layout(&state, &look);
+    assert_eq!(layout.hint_text, "Saved");
+    let hint = layout.hint_chip;
+    assert_eq!(
+        hint.h,
+        look.dp(32.0).round(),
+        "hint chip keeps its roomier height"
+    );
+    let sel = state.selection;
+    let overlaps_sel = hint.x < sel.x + sel.w
+        && hint.x + hint.w > sel.x
+        && hint.y < sel.y + sel.h
+        && hint.y + hint.h > sel.y;
+    assert!(!overlaps_sel, "hint {hint:?} covers selection {sel:?}");
+    assert!(hint.y >= sel.y + sel.h - 0.01);
+
+    // Pill lifted high: the hint mirrors to the bottom dock clearance.
+    let mut state = OverlayState::new("/tmp/f.png", 1920, 1080, 1920.0, 1080.0);
+    state.pointer_down(200.0, 700.0);
+    state.pointer_up(900.0, 1000.0);
+    state.set_toast("Saved", "check_circle", false);
+    let layout = compute_layout(&state, &look);
+    assert_eq!(layout.toolbar.y, look.dp(24.0).round());
+    let band = look.dp(look.dock.icon_size) + look.dp(20.0) + look.dock_bottom_margin_px();
+    let expected_bottom = 1080.0 - band - look.dp(40.0);
+    assert!(
+        (layout.hint_chip.bottom() - expected_bottom).abs() < 1.5,
+        "high-pill hint bottom {} != {expected_bottom}",
+        layout.hint_chip.bottom()
+    );
+
+    // No hint while marking up (Lucid), toast still shows there.
+    state.toggle_markup();
+    assert!(state.is_marking());
+    let layout = compute_layout(&state, &look);
+    assert_eq!(layout.hint_text, "Saved");
+    state.clear_toast();
+    state.hint_fresh = true;
+    let layout = compute_layout(&state, &look);
+    assert_eq!(layout.hint_text, "", "marking-up hint must be empty");
+    assert_eq!(layout.hint_chip.w, 0.0);
+}
+
+#[test]
+fn hover_and_press_tint_toolbar_controls() {
+    let look = LookConfig::default();
+    let theme = ThemePalette::default();
+    let mut state = OverlayState::new("/tmp/f.png", 1600, 900, 1280.0, 720.0);
+    state.pointer_down(100.0, 80.0);
+    state.pointer_up(400.0, 300.0);
+    let image = solid_image(16, 16, [10, 20, 30, 255]);
+    let layout = compute_layout(&state, &look);
+    let save = layout
+        .buttons
+        .iter()
+        .find(|b| b.action == ToolbarAction::Save)
+        .unwrap()
+        .rect;
+    let colour = layout
+        .mode_buttons
+        .iter()
+        .find(|b| b.action == OverlayAction::Mode(OverlayMode::Colour))
+        .unwrap()
+        .rect;
+    let scene = build_overlay_scene_with_image_and_hover(
+        &state,
+        &image,
+        &theme,
+        &look,
+        Some(OverlayHit::Primary(ToolbarAction::Save)),
+        Some(OverlayHit::Action(OverlayAction::Mode(OverlayMode::Colour))),
+    );
+    let tint_at = |rect: Rect, alpha: f32| {
+        scene.items.iter().any(|item| match item {
+            ShotDrawItem::Rect {
+                x, y, w, h, fill, ..
+            } => {
+                *x == rect.x
+                    && *y == rect.y
+                    && *w == rect.w
+                    && *h == rect.h
+                    && (fill[3] - alpha).abs() < 1e-4
+            }
+            _ => false,
+        })
+    };
+    assert!(tint_at(save, 0.08), "hover tint on Save missing");
+    assert!(tint_at(colour, 0.14), "press tint on Colour missing");
+}
+
+#[test]
+fn markup_entry_defaults_to_red_pen() {
+    let look = LookConfig::default();
+    // Persisted/fresh defaults are the pen in red.
+    let settings = CaptureSettings::default();
+    assert_eq!(settings.tool, AnnotationToolSetting::Pen);
+    assert_eq!(settings.ink, DEFAULT_MARKUP_INK_INDEX);
+    assert_eq!(ANNOTATION_INK_TAIL[0], [0xff, 0x54, 0x49]);
+
+    // Toggle entry (pick flow), starting from a different tool/ink choice:
+    // entering markup re-defaults to pen/red.
+    let mut state = OverlayState::new("/tmp/f.png", 800, 400, 800.0, 400.0);
+    state.tool = AnnotationTool::Rect;
+    state.ink_index = 4;
+    state.select_whole();
+    state.toggle_markup();
+    assert!(state.is_marking());
+    assert_eq!(state.tool, AnnotationTool::Pen);
+    assert_eq!(state.ink_index, DEFAULT_MARKUP_INK_INDEX);
+    assert_eq!(state.current_ink_rgb(), [0xff, 0x54, 0x49]);
+
+    // The first stroke drawn is a red pen stroke.
+    state.stage_press(100.0, 100.0, &look);
+    state.pointer_move(150.0, 120.0);
+    state.pointer_up(150.0, 120.0);
+    assert_eq!(state.annotations.len(), 1);
+    assert_eq!(state.annotations[0].tool, AnnotationTool::Pen);
+    assert_eq!(state.annotations[0].color, [0xff, 0x54, 0x49]);
+
+    // Switching tool/ink after entry still works and sticks for new strokes.
+    state.select_tool(AnnotationTool::Arrow);
+    state.select_ink(3);
+    assert_eq!(state.tool, AnnotationTool::Arrow);
+    assert_eq!(state.current_ink_rgb(), state.ink_palette()[3]);
+
+    // Drag entry with markup preset (settings flow): committing the
+    // selection starts marking up on pen/red again.
+    state.leave_markup();
+    state.markup = true;
+    state.tool = AnnotationTool::Oval;
+    state.ink_index = 5;
+    state.pointer_down(50.0, 50.0);
+    state.pointer_up(300.0, 200.0);
+    assert!(state.is_marking());
+    assert_eq!(state.tool, AnnotationTool::Pen);
+    assert_eq!(state.current_ink_rgb(), [0xff, 0x54, 0x49]);
+
+    // Whole-screen entry with markup preset.
+    let mut whole = OverlayState::new("/tmp/f.png", 800, 400, 800.0, 400.0);
+    whole.markup = true;
+    whole.tool = AnnotationTool::Rect;
+    whole.ink_index = 0;
+    whole.select_whole();
+    assert!(whole.is_marking());
+    assert_eq!(whole.tool, AnnotationTool::Pen);
+    assert_eq!(whole.ink_index, DEFAULT_MARKUP_INK_INDEX);
+
+    // Preview-style entry (the shell's markup preview stage).
+    let mut preview = OverlayState::new("/tmp/f.png", 800, 400, 800.0, 400.0);
+    preview.tool = AnnotationTool::Text;
+    preview.ink_index = 2;
+    preview.enter_markup();
+    preview.phase = OverlayPhase::Selected;
+    preview.selection = Selection {
+        x: 100.0,
+        y: 80.0,
+        w: 400.0,
+        h: 200.0,
+    };
+    assert!(preview.is_marking());
+    assert_eq!(preview.tool, AnnotationTool::Pen);
+    assert_eq!(preview.current_ink_rgb(), [0xff, 0x54, 0x49]);
 }

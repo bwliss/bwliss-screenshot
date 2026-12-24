@@ -151,6 +151,16 @@ fn text_width(text: &str, size: f32) -> f32 {
     text.chars().count() as f32 * size * 0.58
 }
 
+/// Line-box top for text optically centred on `center_y`. Callers use the
+/// renderer's line-box convention (cosmic-text centres the font's
+/// ascent+descent in the 1.32em line height, so the baseline sits at
+/// line_top + ((1.32 − (ascent+descent))/2 + ascent)·size). Measured on the
+/// bundled faces that puts the cap-height centre 0.642em (Google Sans
+/// Flex/Code: ascent .966, descent −.286, capH .716) to 0.660em (Figtree:
+/// .950/−.250/.700) below the line top — i.e. within 0.02em of the line-box
+/// centre this returns, sub-pixel at UI text sizes. Material Symbols items
+/// follow the same convention via their em-in-line-box inset at the
+/// translation layer (screenshot_view), not here.
 fn text_vcenter(center_y: f32, size: f32) -> f32 {
     center_y - size * LINE_HEIGHT_FACTOR * 0.5
 }
@@ -366,8 +376,8 @@ impl Default for CaptureSettings {
             markup: false,
             target: OverlayTargetSetting::Region,
             format: OverlayColourFormat::Hex,
-            tool: AnnotationToolSetting::Arrow,
-            ink: 0,
+            tool: AnnotationToolSetting::Pen,
+            ink: DEFAULT_MARKUP_INK_INDEX,
             size: 1,
             mic: false,
             system: true,
@@ -1000,14 +1010,13 @@ pub fn build_shot_card_ui(
     };
 
     let mut buttons: Vec<(ShotCardHit, Rect)> = Vec::new();
-    let mut markup_button = Rect::default();
-    {
+    let markup_button = {
         let btn_h = actions_h;
         let markup_label_w = text_width("Mark up", look.fs(13.0).max(10.0));
         let markup_w =
             look.dp(20.0) + look.dp(20.0) + look.dp(8.0) + markup_label_w + look.dp(16.0);
         let mut x = thumb.x;
-        markup_button = Rect {
+        let markup_button = Rect {
             x,
             y: actions_y,
             w: markup_w,
@@ -1053,7 +1062,8 @@ pub fn build_shot_card_ui(
                 h: icon_btn,
             },
         ));
-    }
+        markup_button
+    };
 
     let is_light = luma_rgb(theme.surface) > 0.5;
     let on_surface = rgba(theme.on_surface, 1.0);
@@ -1075,7 +1085,7 @@ pub fn build_shot_card_ui(
         w: card.w,
         h: card.h,
         radii: [look.rad(24.0).max(12.0); 4],
-        fill: rgba(theme.surface_container, look.glass_alpha.clamp(0.86, 1.0)),
+        fill: rgba(theme.surface_container, look.glass_alpha.clamp(0.86, 0.94)),
         border: Some((1.0, with_alpha(on_surface, 0.08))),
     });
     // Thumbnail.
@@ -1106,7 +1116,7 @@ pub fn build_shot_card_ui(
     } else if entry.saved {
         "Screenshot saved".to_owned()
     } else {
-        "Copied, not saved".to_owned()
+        "Copied".to_owned()
     };
     let mut parts: Vec<String> = Vec::new();
     if entry.width > 0 && entry.height > 0 {
@@ -1192,6 +1202,7 @@ pub fn build_shot_card_ui(
             size: icon_size,
             color: on_surface,
             alpha: 1.0,
+            fill: 0.0,
         });
     }
 
@@ -1235,6 +1246,7 @@ pub fn build_shot_card_ui(
                     size: icon_size,
                     color: rgba(theme.on_primary_container, 1.0),
                     alpha: 1.0,
+                    fill: 0.0,
                 });
                 items.push(ShotDrawItem::Text {
                     x: start_x + icon_size + look.dp(8.0).max(4.0),
@@ -1303,6 +1315,7 @@ pub fn build_shot_card_ui(
                         size: icon_size,
                         color: ink,
                         alpha: 1.0,
+                        fill: 0.0,
                     });
                 }
             }

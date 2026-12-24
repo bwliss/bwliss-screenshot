@@ -58,6 +58,8 @@ pub enum ShotDrawItem {
         size: f32,
         color: Rgba,
         alpha: f32,
+        /// Material Symbols FILL axis value in `0..=1`.
+        fill: f32,
     },
     /// Arbitrary stroked paths (pen/highlighter strokes, arrows and ellipse
     /// outlines) for the preview renderer.
@@ -104,6 +106,8 @@ pub struct OverlayLayout {
     pub size_chip: Rect,
     pub size_text: String,
     pub divider: Rect,
+    /// Every group divider inside the single toolbar pill, left to right.
+    pub dividers: Vec<Rect>,
     pub buttons: Vec<ToolbarButton>,
     pub text_size: f32,
     pub chip_text_size: f32,
@@ -319,8 +323,8 @@ pub fn layout_extra_row(
 ) -> (f32, Vec<(Rect, OverlayExtraButton)>) {
     let item_h = look.dp(40.0).max(24.0);
     let pad = look.dp(8.0).max(4.0);
-    let gap = look.dp(4.0).max(2.0);
-    let icon = look.dp(22.0).max(14.0);
+    let gap = look.dp(6.0).max(3.0);
+    let icon = look.dp(24.0).max(16.0);
     let text_size = look.fs(13.0).max(9.0);
     let mut widths: Vec<f32> = specs
         .iter()

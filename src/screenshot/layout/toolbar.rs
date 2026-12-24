@@ -1,5 +1,18 @@
 use super::*;
 
+/// One cell of the single toolbar pill, in Lucid's left-to-right order:
+/// pick controls (or the editor's tools while marking up), then Bwliss's
+/// confirm group (size chip + Save/Copy/Cancel). Lucid swaps the pick and
+/// mark rows inside one pill and hangs the FAB off its right end; Bwliss
+/// keeps its labelled confirm group in the same pill instead of drawing a
+/// second overlapping pill over (or under) the first.
+enum Cell {
+    Chip,
+    Divider,
+    Extra(ExtraSpec),
+    Primary(ToolbarAction),
+}
+
 pub fn compute_layout_inner(
     state: &OverlayState,
     look: &LookConfig,
@@ -7,322 +20,477 @@ pub fn compute_layout_inner(
 ) -> OverlayLayout {
     let vw = state.viewport_width;
     let vh = state.viewport_height;
+    // Lucid ShotToolbar: a 64dp pill holding 48dp buttons, FAB at its end.
     let bar_h = look.dp(64.0).max(40.0);
     let item_h = look.dp(48.0).min(bar_h - look.dp(8.0)).max(28.0);
     let chip_h = look.dp(40.0).min(item_h).max(24.0);
     let text_size = look.fs(13.5).max(10.0);
     let chip_text_size = look.fs(13.0).max(10.0);
+    let extra_text_size = look.fs(13.0).max(9.0);
     let icon_size = look.dp(24.0).max(16.0);
-    let gap = look.dp(4.0).max(2.0);
-    let pad_x = look.dp(8.0).max(4.0);
+    let gap = look.dp(6.0).max(3.0);
+    let pad_x = look.dp(12.0).max(6.0);
     let divider_w = look.dp(1.0).max(1.0);
     let divider_h = look.dp(24.0).max(8.0);
-    let chip_pad = look.dp(14.0);
-    let button_pad_l = look.dp(16.0);
-    let button_pad_r = look.dp(20.0);
+    let chip_pad = look.dp(16.0);
+    let fab_size = look.dp(56.0).max(40.0);
+    let fab_gap = look.dp(8.0);
 
     let pixels = state.capture_pixels();
     let size_text = format_dimensions(pixels.w, pixels.h);
-    let mut chip_w = (text_width(&size_text, chip_text_size) + chip_pad * 2.0).max(look.dp(88.0));
+    let chip_w_natural =
+        (text_width(&size_text, chip_text_size) + chip_pad * 2.0).max(look.dp(88.0));
 
-    let natural_button_w = |action: ToolbarAction| -> f32 {
-        button_pad_l
-            + icon_size
-            + look.dp(8.0)
-            + text_width(action.label(), text_size)
-            + button_pad_r
-    };
-    let compact_button_w = look.dp(12.0) * 2.0 + icon_size;
+    let editing = state.is_marking();
 
-    let available = (vw - look.dp(16.0)).max(1.0);
-    let mut show_label = true;
-    let mut widths: Vec<(ToolbarAction, f32)> = ToolbarAction::ALL
-        .iter()
-        .map(|action| (*action, natural_button_w(*action)))
-        .collect();
-    let total = |chip_w: f32, widths: &[(ToolbarAction, f32)]| -> f32 {
-        pad_x * 2.0 + chip_w + divider_w + widths.iter().map(|(_, w)| *w).sum::<f32>() + gap * 4.0
+    // --- Pill cells -------------------------------------------------------
+    let extra = |action, icon, label, active, danger, badge, wide, text_only| ExtraSpec {
+        action,
+        icon,
+        label,
+        active,
+        danger,
+        badge,
+        wide,
+        text_only,
     };
-    if total(chip_w, &widths) > available {
-        widths = ToolbarAction::ALL
+    let mut cells: Vec<Cell> = Vec::new();
+    if editing {
+        cells.push(Cell::Extra(extra(
+            OverlayAction::LeaveMarkup,
+            "arrow_back",
+            "Back",
+            false,
+            false,
+            None,
+            false,
+            false,
+        )));
+        cells.push(Cell::Divider);
+        for tool in AnnotationTool::ALL {
+            cells.push(Cell::Extra(extra(
+                OverlayAction::Tool(tool),
+                tool.icon(),
+                tool.label(),
+                state.tool == tool,
+                false,
+                None,
+                false,
+                false,
+            )));
+        }
+        cells.push(Cell::Divider);
+        cells.push(Cell::Extra(extra(
+            OverlayAction::ToggleStyles,
+            "palette",
+            "Colour and size",
+            state.styles_open,
+            false,
+            None,
+            false,
+            false,
+        )));
+        cells.push(Cell::Extra(extra(
+            OverlayAction::Undo,
+            "undo",
+            "Undo",
+            false,
+            false,
+            None,
+            false,
+            false,
+        )));
+        cells.push(Cell::Extra(extra(
+            OverlayAction::Redo,
+            "redo",
+            "Redo",
+            false,
+            false,
+            None,
+            false,
+            false,
+        )));
+        cells.push(Cell::Divider);
+        cells.push(Cell::Extra(extra(
+            OverlayAction::Pin,
+            "keep",
+            "Pin it",
+            false,
+            false,
+            None,
+            false,
+            false,
+        )));
+        cells.push(Cell::Extra(extra(
+            OverlayAction::ReadText,
+            "document_scanner",
+            "Copy text",
+            false,
+            false,
+            None,
+            false,
+            false,
+        )));
+    } else {
+        for mode in OverlayMode::ALL {
+            let active = state.mode == mode;
+            let is_recording = mode == OverlayMode::Record && state.recording_active;
+            cells.push(Cell::Extra(extra(
+                OverlayAction::Mode(mode),
+                if is_recording {
+                    "stop_circle"
+                } else {
+                    mode.icon()
+                },
+                if is_recording {
+                    "Recording"
+                } else {
+                    mode.label()
+                },
+                active,
+                mode == OverlayMode::Record,
+                None,
+                active,
+                false,
+            )));
+        }
+        cells.push(Cell::Divider);
+        if state.mode == OverlayMode::Colour {
+            for format in OverlayColourFormat::ALL {
+                cells.push(Cell::Extra(extra(
+                    OverlayAction::ColourFormat(format),
+                    "",
+                    format.label(),
+                    state.colour_format == format,
+                    false,
+                    None,
+                    false,
+                    true,
+                )));
+            }
+        } else {
+            for target in [OverlayTarget::Region, OverlayTarget::Window] {
+                cells.push(Cell::Extra(extra(
+                    OverlayAction::Target(target),
+                    OverlayAction::Target(target).icon(),
+                    target_label(target),
+                    state.target == target,
+                    false,
+                    None,
+                    state.target == target,
+                    false,
+                )));
+            }
+            cells.push(Cell::Divider);
+            let timer_value = if state.mode == OverlayMode::Record {
+                state.record_countdown
+            } else {
+                state.countdown_remaining.unwrap_or(state.timer_secs)
+            };
+            cells.push(Cell::Extra(extra(
+                OverlayAction::CycleTimer,
+                "timer",
+                "Timer",
+                timer_value > 0,
+                false,
+                (timer_value > 0).then(|| timer_value.to_string()),
+                false,
+                false,
+            )));
+            if state.mode == OverlayMode::Screenshot {
+                cells.push(Cell::Extra(extra(
+                    OverlayAction::ToggleMarkup,
+                    "edit",
+                    "Mark up",
+                    state.markup,
+                    false,
+                    None,
+                    state.markup,
+                    false,
+                )));
+            }
+            if state.mode == OverlayMode::Record {
+                cells.push(Cell::Extra(extra(
+                    OverlayAction::ToggleMic,
+                    if state.mic { "mic" } else { "mic_off" },
+                    "Microphone",
+                    state.mic,
+                    false,
+                    None,
+                    false,
+                    false,
+                )));
+                cells.push(Cell::Extra(extra(
+                    OverlayAction::ToggleSystem,
+                    if state.system {
+                        "volume_up"
+                    } else {
+                        "volume_off"
+                    },
+                    "System audio",
+                    state.system,
+                    false,
+                    None,
+                    false,
+                    false,
+                )));
+            }
+        }
+        cells.push(Cell::Divider);
+        cells.push(Cell::Extra(extra(
+            OverlayAction::Settings,
+            "settings",
+            "Capture settings",
+            false,
+            false,
+            None,
+            false,
+            false,
+        )));
+    }
+    cells.push(Cell::Divider);
+    let has_chip = !editing;
+    if has_chip {
+        cells.push(Cell::Chip);
+    }
+    for action in ToolbarAction::ALL {
+        cells.push(Cell::Primary(action));
+    }
+
+    // --- Fit the row into the pill (+ FAB), shrinking like Lucid's row:
+    // labels first, then the chip, then icon buttons uniformly. ----------
+    let avail_total = (vw - look.dp(16.0)).max(1.0);
+    let cell_width = |cell: &Cell, labels: bool, chip_w: f32, icon_w: f32| -> f32 {
+        match cell {
+            Cell::Chip => chip_w,
+            Cell::Divider => divider_w,
+            Cell::Primary(action) => {
+                if labels {
+                    look.dp(16.0)
+                        + icon_size
+                        + look.dp(8.0)
+                        + text_width(action.label(), text_size)
+                        + look.dp(20.0)
+                } else {
+                    icon_w
+                }
+            }
+            Cell::Extra(spec) => {
+                if spec.text_only {
+                    (text_width(spec.label, extra_text_size) + look.dp(20.0)).max(look.dp(44.0))
+                } else if spec.wide && labels {
+                    look.dp(16.0)
+                        + icon_size
+                        + look.dp(8.0)
+                        + text_width(spec.label, extra_text_size)
+                        + look.dp(20.0)
+                } else {
+                    icon_w
+                }
+            }
+        }
+    };
+    let widths_for = |labels: bool, chip_w: f32, icon_w: f32| -> Vec<f32> {
+        cells
             .iter()
-            .map(|action| (*action, compact_button_w))
-            .collect();
-        show_label = false;
+            .map(|cell| cell_width(cell, labels, chip_w, icon_w))
+            .collect()
+    };
+    let row_total = |widths: &[f32]| -> f32 {
+        pad_x * 2.0 + widths.iter().sum::<f32>() + gap * (widths.len().saturating_sub(1) as f32)
+    };
+    let has_chip_cell = has_chip;
+
+    let mut chosen: Option<(Vec<f32>, bool, bool)> = None;
+    let mut fallback: Option<Vec<f32>> = None;
+    'fit: for fab_reserved in [true, false] {
+        let avail = avail_total
+            - if fab_reserved {
+                fab_size + fab_gap
+            } else {
+                0.0
+            };
+        for labels in [true, false] {
+            let widths = widths_for(labels, chip_w_natural, item_h);
+            fallback = Some(widths.clone());
+            if row_total(&widths) <= avail {
+                chosen = Some((widths, labels, fab_reserved));
+                break 'fit;
+            }
+        }
+        if has_chip_cell {
+            // Shrink the chip into whatever the labels-off row leaves.
+            let bare = widths_for(false, 0.0, item_h);
+            let room = avail - row_total(&bare);
+            let chip_w = room.clamp(look.dp(56.0), chip_w_natural);
+            let widths = widths_for(false, chip_w, item_h);
+            fallback = Some(widths.clone());
+            if row_total(&widths) <= avail {
+                chosen = Some((widths, false, fab_reserved));
+                break 'fit;
+            }
+        }
+        // Shrink icon cells uniformly, then as a last resort drop the chip.
+        let icon_cells = cells
+            .iter()
+            .filter(|cell| match cell {
+                Cell::Primary(_) => true,
+                Cell::Extra(spec) => !spec.text_only,
+                _ => false,
+            })
+            .count();
+        for (chip_w, min_icon) in [
+            (chip_w_natural, look.dp(28.0)),
+            (
+                if has_chip_cell { look.dp(56.0) } else { 0.0 },
+                look.dp(28.0),
+            ),
+            (0.0, look.dp(18.0)),
+            (0.0, look.dp(12.0)),
+        ] {
+            if icon_cells == 0 {
+                break;
+            }
+            let mut widths = widths_for(false, chip_w, 0.0);
+            let fixed = row_total(&widths);
+            let each = ((avail - fixed) / icon_cells as f32).clamp(min_icon, item_h);
+            for (cell, width) in cells.iter().zip(widths.iter_mut()) {
+                let shrinkable = match cell {
+                    Cell::Primary(_) => true,
+                    Cell::Extra(spec) => !spec.text_only,
+                    _ => false,
+                };
+                if shrinkable {
+                    *width = each;
+                }
+            }
+            fallback = Some(widths.clone());
+            if row_total(&widths) <= avail {
+                chosen = Some((widths, false, fab_reserved));
+                break 'fit;
+            }
+        }
     }
-    if total(chip_w, &widths) > available {
-        let rest = total(0.0, &widths) - pad_x * 2.0 - divider_w - gap * 4.0;
-        chip_w = (available - pad_x * 2.0 - divider_w - gap * 4.0 - rest)
-            .max(look.dp(56.0))
-            .min(chip_w);
-    }
-    let toolbar_w = total(chip_w, &widths);
-    let toolbar_x = ((vw - toolbar_w) * 0.5).max(look.dp(8.0));
-    let low_y = vh - look.dp(40.0) - bar_h;
+    let (widths, show_label, fab_reserved) = match chosen {
+        Some((widths, labels, fab)) => (widths, labels, fab),
+        None => (
+            fallback.unwrap_or_else(|| widths_for(false, chip_w_natural, item_h)),
+            false,
+            false,
+        ),
+    };
+    let pill_w = row_total(&widths);
+    let unit_w = pill_w
+        + if fab_reserved {
+            fab_gap + fab_size
+        } else {
+            0.0
+        };
+    let toolbar_x =
+        ((vw - unit_w) * 0.5).clamp(look.dp(8.0), (vw - unit_w - look.dp(8.0)).max(look.dp(8.0)));
+
+    // Lucid ShotStage placement: the pill rests 40dp above the dock/bar
+    // band, or at 24dp when a low selection would cover it and the top of
+    // the selection is clear of it.
+    let dock_band = if look.dock.enabled {
+        look.dp(look.dock.icon_size) + look.dp(20.0) + look.dock_bottom_margin_px()
+    } else if look.bar.enabled && look.bar.position == "bottom" {
+        look.bar_top_margin_px() + look.dp(look.bar.height)
+    } else {
+        0.0
+    };
+    let low_y = vh - dock_band - look.dp(40.0) - bar_h;
     let high_y = look.dp(24.0);
     let has_sel = state.phase != OverlayPhase::Select && state.has_selection();
     let reaches_low = state.selection_bottom() > low_y - look.dp(16.0);
     let clear_high = state.selection.y > high_y + bar_h + look.dp(16.0);
     let high = has_sel && reaches_low && clear_high;
-    let toolbar_y = (if high { high_y } else { low_y })
-        .max(0.0)
-        .min((vh - bar_h).max(0.0));
+    let toolbar_y = (if high { high_y } else { low_y }).clamp(0.0, (vh - bar_h).max(0.0));
 
     let toolbar = Rect {
         x: toolbar_x.round(),
         y: toolbar_y.round(),
-        w: toolbar_w.round(),
+        w: pill_w.round(),
         h: bar_h.round(),
     };
     let toolbar_radius = toolbar.h * 0.5;
     let item_y = toolbar.y + (toolbar.h - item_h).round() * 0.5;
-    let chip_rect = Rect {
-        x: toolbar.x + pad_x,
-        y: toolbar.y + (toolbar.h - chip_h).round() * 0.5,
-        w: chip_w.round(),
-        h: chip_h.round(),
-    };
-    let mut cursor = chip_rect.x + chip_rect.w + gap;
-    let divider = Rect {
-        x: cursor.round(),
-        y: toolbar.y + (toolbar.h - divider_h).round() * 0.5,
-        w: divider_w.round(),
-        h: divider_h.round(),
-    };
-    cursor += divider.w + gap;
-    let mut buttons = Vec::with_capacity(ToolbarAction::ALL.len());
-    for (action, width) in widths {
-        let rect = Rect {
-            x: cursor.round(),
-            y: item_y.round(),
-            w: width.round(),
-            h: item_h.round(),
-        };
-        cursor += rect.w + gap;
-        buttons.push(ToolbarButton {
-            action,
-            rect,
-            icon: action.icon(),
-            label: action.label(),
-            show_label,
-        });
-    }
-    let button_radius = look.rad(16.0).max(8.0);
 
-    // --- Mode / target / colour-format / timer strip ----------------------
-    let editing = state.is_marking();
-    let mut mode_specs = Vec::new();
-    for mode in OverlayMode::ALL {
-        let active = state.mode == mode;
-        let is_recording = mode == OverlayMode::Record && state.recording_active;
-        mode_specs.push(ExtraSpec {
-            action: OverlayAction::Mode(mode),
-            icon: if is_recording {
-                "stop_circle"
-            } else {
-                mode.icon()
-            },
-            label: if is_recording {
-                "Recording"
-            } else {
-                mode.label()
-            },
-            active,
-            danger: mode == OverlayMode::Record,
-            badge: None,
-            wide: active,
-            text_only: false,
-        });
-    }
-    if state.mode == OverlayMode::Colour {
-        for format in OverlayColourFormat::ALL {
-            mode_specs.push(ExtraSpec {
-                action: OverlayAction::ColourFormat(format),
-                icon: "",
-                label: format.label(),
-                active: state.colour_format == format,
-                danger: false,
-                badge: None,
-                wide: false,
-                text_only: true,
-            });
-        }
-    } else {
-        for target in [OverlayTarget::Region, OverlayTarget::Window] {
-            mode_specs.push(ExtraSpec {
-                action: OverlayAction::Target(target),
-                icon: OverlayAction::Target(target).icon(),
-                label: target_label(target),
-                active: state.target == target,
-                danger: false,
-                badge: None,
-                wide: state.target == target,
-                text_only: false,
-            });
-        }
-        let timer_value = if state.mode == OverlayMode::Record {
-            state.record_countdown
-        } else {
-            state.countdown_remaining.unwrap_or(state.timer_secs)
-        };
-        mode_specs.push(ExtraSpec {
-            action: OverlayAction::CycleTimer,
-            icon: "timer",
-            label: "Timer",
-            active: timer_value > 0,
-            danger: false,
-            badge: (timer_value > 0).then(|| timer_value.to_string()),
-            wide: false,
-            text_only: false,
-        });
-        if state.mode == OverlayMode::Screenshot {
-            mode_specs.push(ExtraSpec {
-                action: OverlayAction::ToggleMarkup,
-                icon: "edit",
-                label: "Mark up",
-                active: state.markup,
-                danger: false,
-                badge: None,
-                wide: state.markup,
-                text_only: false,
-            });
-        }
-        if state.mode == OverlayMode::Record {
-            mode_specs.push(ExtraSpec {
-                action: OverlayAction::ToggleMic,
-                icon: if state.mic { "mic" } else { "mic_off" },
-                label: "Microphone",
-                active: state.mic,
-                danger: false,
-                badge: None,
-                wide: false,
-                text_only: false,
-            });
-            mode_specs.push(ExtraSpec {
-                action: OverlayAction::ToggleSystem,
-                icon: if state.system {
-                    "volume_up"
+    let mut size_chip = Rect::default();
+    let mut dividers: Vec<Rect> = Vec::new();
+    let mut buttons: Vec<ToolbarButton> = Vec::new();
+    let mut mode_buttons: Vec<OverlayExtraButton> = Vec::new();
+    let mut editor_buttons: Vec<OverlayExtraButton> = Vec::new();
+    let mut cursor = toolbar.x + pad_x;
+    for (cell, width) in cells.into_iter().zip(widths.iter()) {
+        let w = width.round();
+        match cell {
+            Cell::Chip => {
+                if w > 0.5 {
+                    size_chip = Rect {
+                        x: cursor.round(),
+                        y: toolbar.y + (toolbar.h - chip_h).round() * 0.5,
+                        w,
+                        h: chip_h.round(),
+                    };
                 } else {
-                    "volume_off"
-                },
-                label: "System audio",
-                active: state.system,
-                danger: false,
-                badge: None,
-                wide: false,
-                text_only: false,
-            });
+                    continue;
+                }
+            }
+            Cell::Divider => {
+                dividers.push(Rect {
+                    x: cursor.round(),
+                    y: toolbar.y + (toolbar.h - divider_h).round() * 0.5,
+                    w: divider_w.round(),
+                    h: divider_h.round(),
+                });
+            }
+            Cell::Extra(spec) => {
+                let rect = Rect {
+                    x: cursor.round(),
+                    y: item_y.round(),
+                    w,
+                    h: item_h.round(),
+                };
+                let button = OverlayExtraButton {
+                    action: spec.action,
+                    rect,
+                    icon: spec.icon,
+                    label: spec.label,
+                    show_label: spec.wide && show_label,
+                    active: spec.active,
+                    danger: spec.danger,
+                    badge: spec.badge,
+                };
+                if editing {
+                    editor_buttons.push(button);
+                } else {
+                    mode_buttons.push(button);
+                }
+            }
+            Cell::Primary(action) => {
+                buttons.push(ToolbarButton {
+                    action,
+                    rect: Rect {
+                        x: cursor.round(),
+                        y: item_y.round(),
+                        w,
+                        h: item_h.round(),
+                    },
+                    icon: action.icon(),
+                    label: action.label(),
+                    show_label,
+                });
+            }
         }
+        cursor += w + gap;
     }
-    mode_specs.push(ExtraSpec {
-        action: OverlayAction::Settings,
-        icon: "settings",
-        label: "Capture settings",
-        active: false,
-        danger: false,
-        badge: None,
-        wide: false,
-        text_only: false,
-    });
-    let mut mode_row = layout_extra_row(mode_specs, look, available);
-    let mode_item_h = look.dp(40.0).max(24.0);
-    let mode_row_h = mode_item_h + 16.0;
-    let mode_y = if toolbar.y - look.dp(8.0) - mode_row_h >= 0.0 {
-        toolbar.y - look.dp(8.0) - mode_row_h
-    } else {
-        (toolbar.y + toolbar.h + look.dp(8.0))
-            .min((vh - mode_row_h).max(0.0))
-            .max(0.0)
-    };
-    let (mode_bar, mode_buttons) = if editing {
-        (Rect::default(), Vec::new())
-    } else {
-        let bar = place_extra_row(&mut mode_row, vw * 0.5, mode_y, mode_item_h);
-        let buttons: Vec<OverlayExtraButton> =
-            mode_row.1.into_iter().map(|(_, button)| button).collect();
-        (bar, buttons)
-    };
-
-    // --- Annotation editor strip ------------------------------------------
-    let mut editor_bar = Rect::default();
-    let mut editor_buttons = Vec::new();
-    if editing {
-        let mut specs = vec![ExtraSpec {
-            action: OverlayAction::LeaveMarkup,
-            icon: "arrow_back",
-            label: "Back",
-            active: false,
-            danger: false,
-            badge: None,
-            wide: false,
-            text_only: false,
-        }];
-        for tool in AnnotationTool::ALL {
-            specs.push(ExtraSpec {
-                action: OverlayAction::Tool(tool),
-                icon: tool.icon(),
-                label: tool.label(),
-                active: state.tool == tool,
-                danger: false,
-                badge: None,
-                wide: false,
-                text_only: false,
-            });
-        }
-        specs.push(ExtraSpec {
-            action: OverlayAction::ToggleStyles,
-            icon: "palette",
-            label: "Colour and size",
-            active: state.styles_open,
-            danger: false,
-            badge: None,
-            wide: false,
-            text_only: false,
-        });
-        specs.push(ExtraSpec {
-            action: OverlayAction::Undo,
-            icon: "undo",
-            label: "Undo",
-            active: false,
-            danger: false,
-            badge: None,
-            wide: false,
-            text_only: false,
-        });
-        specs.push(ExtraSpec {
-            action: OverlayAction::Redo,
-            icon: "redo",
-            label: "Redo",
-            active: false,
-            danger: false,
-            badge: None,
-            wide: false,
-            text_only: false,
-        });
-        specs.push(ExtraSpec {
-            action: OverlayAction::Pin,
-            icon: "keep",
-            label: "Pin it",
-            active: false,
-            danger: false,
-            badge: None,
-            wide: false,
-            text_only: false,
-        });
-        specs.push(ExtraSpec {
-            action: OverlayAction::ReadText,
-            icon: "document_scanner",
-            label: "Copy text",
-            active: false,
-            danger: false,
-            badge: None,
-            wide: false,
-            text_only: false,
-        });
-        let mut row = layout_extra_row(specs, look, available);
-        editor_bar = place_extra_row(&mut row, vw * 0.5, look.dp(16.0), mode_item_h);
-        editor_buttons = row.1.into_iter().map(|(_, button)| button).collect();
-    }
+    let divider = dividers.first().copied().unwrap_or_default();
+    let button_radius = look.rad(16.0).max(8.0);
+    // The one pill is the mode bar while picking and the editor bar while
+    // marking up (Lucid swaps the rows in place inside the same pill).
+    let mode_bar = if editing { Rect::default() } else { toolbar };
+    let editor_bar = if editing { toolbar } else { Rect::default() };
 
     // --- Annotation ink/size style sheet ----------------------------------
     let mut style_panel = Rect::default();
@@ -353,8 +521,8 @@ pub fn compute_layout_inner(
                 text_only: false,
             });
         }
-        let mut row = layout_extra_row(specs, look, available);
-        let panel_h = look.dp(56.0).max(mode_row_h);
+        let mut row = layout_extra_row(specs, look, avail_total);
+        let panel_h = look.dp(56.0).max(item_h + 16.0);
         let above = editor_bar.y - look.dp(12.0) - panel_h;
         let panel_y = if above >= 0.0 {
             above
@@ -363,8 +531,7 @@ pub fn compute_layout_inner(
                 .min((vh - panel_h).max(0.0))
                 .max(0.0)
         };
-        let item = look.dp(40.0).max(24.0);
-        let mut placed = place_extra_row(&mut row, editor_bar.center().x, panel_y, item);
+        let mut placed = place_extra_row(&mut row, editor_bar.center().x, panel_y, item_h);
         placed.h = panel_h.round();
         style_panel = placed;
         style_buttons = row.1.into_iter().map(|(_, button)| button).collect();
@@ -397,8 +564,8 @@ pub fn compute_layout_inner(
             wide: false,
             text_only: false,
         });
-        let mut row = layout_extra_row(specs, look, available);
-        let panel_h = look.dp(56.0).max(mode_row_h);
+        let mut row = layout_extra_row(specs, look, avail_total);
+        let panel_h = look.dp(56.0).max(item_h + 16.0);
         let above = mode_bar.y - look.dp(12.0) - panel_h;
         let panel_y = if above >= 0.0 {
             above
@@ -407,27 +574,16 @@ pub fn compute_layout_inner(
                 .min((vh - panel_h).max(0.0))
                 .max(0.0)
         };
-        let item = look.dp(40.0).max(24.0);
-        let mut placed = place_extra_row(&mut row, mode_bar.center().x, panel_y, item);
+        let mut placed = place_extra_row(&mut row, mode_bar.center().x, panel_y, item_h);
         placed.h = panel_h.round();
         palette_bar = placed;
         palette_buttons = row.1.into_iter().map(|(_, button)| button).collect();
     }
 
-    // --- Shutter FAB beside the toolbar -----------------------------------
-    let fab_size = look.dp(56.0).max(40.0);
-    let right_x = toolbar.x + toolbar.w + look.dp(8.0);
-    let left_x = toolbar.x - look.dp(8.0) - fab_size;
-    let fab = if right_x + fab_size <= vw - look.dp(8.0) {
+    // --- Shutter FAB beside the pill --------------------------------------
+    let fab = if fab_reserved {
         Rect {
-            x: right_x.round(),
-            y: (toolbar.y + (toolbar.h - fab_size) * 0.5).round(),
-            w: fab_size.round(),
-            h: fab_size.round(),
-        }
-    } else if left_x >= look.dp(8.0) {
-        Rect {
-            x: left_x.round(),
+            x: (toolbar.x + toolbar.w + fab_gap).round(),
             y: (toolbar.y + (toolbar.h - fab_size) * 0.5).round(),
             w: fab_size.round(),
             h: fab_size.round(),
@@ -457,6 +613,9 @@ pub fn compute_layout_inner(
     });
 
     // --- Hint / toast chip ------------------------------------------------
+    // Lucid shows no hint while marking up and puts the chip on the
+    // opposite edge from the toolbar; a toast (or the text-entry hint)
+    // still shows, clear of the selection.
     let hint_is_toast = state.toast.is_some();
     let hint_warn = state.toast.as_ref().is_some_and(|toast| toast.warn);
     let hint_icon = if let Some(toast) = &state.toast {
@@ -464,12 +623,13 @@ pub fn compute_layout_inner(
     } else {
         "info"
     };
-    let hint_text = if state.toast.is_some()
-        || state.hint_fresh
-        || state.countdown_remaining.is_some()
-        || state.text_input.is_some()
+    let hint_text = if state.toast.is_some() {
+        state.mode_hint()
+    } else if editing && state.text_input.is_none() {
+        String::new()
+    } else if state.hint_fresh || state.countdown_remaining.is_some() || state.text_input.is_some()
     {
-        if state.countdown_remaining.is_some() && state.toast.is_none() {
+        if state.countdown_remaining.is_some() {
             String::new()
         } else {
             state.mode_hint()
@@ -477,23 +637,48 @@ pub fn compute_layout_inner(
     } else {
         String::new()
     };
-    let hint_h = look.dp(28.0).max(20.0);
+    let hint_h = look.dp(32.0).max(24.0);
     let hint_text_size = look.fs(13.0).max(9.0);
-    let hint_icon_size = look.dp(16.0).max(12.0);
+    let hint_icon_size = look.dp(18.0).max(12.0);
+    // Symmetric padding: 12dp | icon | 8dp | text | 12dp (painting in
+    // scene.rs uses the same insets).
     let hint_w = if hint_text.is_empty() {
         0.0
     } else {
-        (look.dp(22.0) + hint_icon_size + look.dp(6.0) + text_width(&hint_text, hint_text_size))
-            .min(vw - look.dp(16.0))
+        (look.dp(12.0)
+            + hint_icon_size
+            + look.dp(8.0)
+            + text_width(&hint_text, hint_text_size)
+            + look.dp(12.0))
+        .min(vw - look.dp(16.0))
     };
     let hint_x = ((vw - hint_w) * 0.5).max(look.dp(8.0));
-    let hint_y = if editing {
-        (editor_bar.y + editor_bar.h + look.dp(10.0)).min((vh - hint_h).max(0.0))
-    } else if high {
-        (vh - look.dp(40.0) - hint_h - look.dp(20.0)).max(0.0)
+    let mut hint_y = (if high {
+        vh - dock_band - look.dp(40.0) - hint_h
     } else {
-        look.dp(28.0).min((vh - hint_h).max(0.0))
-    };
+        look.dp(28.0)
+    })
+    .clamp(0.0, (vh - hint_h).max(0.0));
+    if has_sel && hint_w > 0.0 {
+        let sel = state.selection;
+        let overlaps = |y: f32| {
+            hint_x < sel.x + sel.w + look.dp(8.0)
+                && hint_x + hint_w > sel.x - look.dp(8.0)
+                && y < sel.y + sel.h + look.dp(8.0)
+                && y + hint_h > sel.y - look.dp(8.0)
+        };
+        if overlaps(hint_y) {
+            let below = sel.y + sel.h + look.dp(12.0);
+            if below + hint_h <= vh - look.dp(8.0) {
+                hint_y = below;
+            } else {
+                let above = (sel.y - hint_h - look.dp(12.0)).max(0.0);
+                if !overlaps(above) {
+                    hint_y = above;
+                }
+            }
+        }
+    }
     let hint_chip = if hint_w > 0.0 {
         Rect {
             x: hint_x.round(),
@@ -617,9 +802,10 @@ pub fn compute_layout_inner(
     OverlayLayout {
         toolbar,
         toolbar_radius,
-        size_chip: chip_rect,
+        size_chip,
         size_text,
         divider,
+        dividers,
         buttons,
         text_size,
         chip_text_size,
@@ -658,9 +844,11 @@ pub fn target_label(target: OverlayTarget) -> &'static str {
     }
 }
 
-/// Computes the toolbar placement, size chip and button hit boxes. The pill
-/// sits centered near the bottom (clear of the dock band) and jumps above the
-/// selection when the selection would cover it and the top is free.
+/// Computes the single-pill toolbar placement, size chip and button hit
+/// boxes. The pill (pick or editor row, plus the confirm group) sits
+/// centered as one unit with the FAB at its right end, near the bottom
+/// clear of the dock band, and jumps above the selection when the
+/// selection would cover it and the top is free.
 pub fn compute_layout(state: &OverlayState, look: &LookConfig) -> OverlayLayout {
     compute_layout_inner(state, look, None)
 }

@@ -667,10 +667,76 @@ fn capture_settings_fall_back_to_legacy_keys_without_shadowing_canonical() {
 }
 
 #[test]
+fn active_toolbar_icons_morph_fill_axis_with_reduced_snap() {
+    let theme = ThemePalette::default();
+    let look = LookConfig::default();
+    let icon_fill = |state: &OverlayState, glyph: &str| -> f32 {
+        let scene = build_overlay_scene(state, &theme, &look);
+        scene
+            .items
+            .iter()
+            .find_map(|item| match item {
+                ShotDrawItem::Icon { name, fill, .. } if name == glyph => Some(*fill),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{glyph} icon missing"))
+    };
+
+    // Mode selection morphs from Screenshot toward Record.
+    let mut state = OverlayState::new("/tmp/f.png", 1600, 900, 1280.0, 720.0);
+    assert_eq!(icon_fill(&state, "screen_record"), 0.0);
+    state.set_mode(OverlayMode::Record);
+    state.advance_icon_fills(0.0, &look, false);
+    assert_eq!(icon_fill(&state, "screen_record"), 0.0);
+    state.advance_icon_fills(0.05, &look, false);
+    let mid = icon_fill(&state, "screen_record");
+    assert!(mid > 0.0 && mid < 1.0, "mid mode fill {mid}");
+    state.advance_icon_fills(0.6, &look, false);
+    assert_eq!(icon_fill(&state, "screen_record"), 1.0);
+    assert_eq!(icon_fill(&state, "colorize"), 0.0);
+
+    // Reduced motion snaps straight to the selected mode.
+    state.set_mode(OverlayMode::Colour);
+    state.advance_icon_fills(0.0, &look, true);
+    assert_eq!(icon_fill(&state, "colorize"), 1.0);
+    assert_eq!(icon_fill(&state, "screen_record"), 0.0);
+
+    // Annotation editor tool switch morphs the two affected FILL axes.
+    let mut edit = OverlayState::new("/tmp/f.png", 1600, 900, 1280.0, 720.0);
+    edit.pointer_down(20.0, 20.0);
+    edit.pointer_up(220.0, 140.0);
+    edit.toggle_markup();
+    assert!(edit.is_marking());
+    edit.snap_icon_fills();
+    assert_eq!(icon_fill(&edit, "draw"), 1.0);
+    assert_eq!(icon_fill(&edit, "arrow_outward"), 0.0);
+    edit.select_tool(AnnotationTool::Arrow);
+    edit.advance_icon_fills(0.0, &look, false);
+    assert_eq!(icon_fill(&edit, "draw"), 1.0);
+    assert_eq!(icon_fill(&edit, "arrow_outward"), 0.0);
+    edit.advance_icon_fills(0.05, &look, false);
+    let draw = icon_fill(&edit, "draw");
+    let arrow = icon_fill(&edit, "arrow_outward");
+    assert!(draw > 0.0 && draw < 1.0, "old tool fill {draw}");
+    assert!(arrow > 0.0 && arrow < 1.0, "new tool fill {arrow}");
+    edit.advance_icon_fills(0.6, &look, false);
+    assert_eq!(icon_fill(&edit, "draw"), 0.0);
+    assert_eq!(icon_fill(&edit, "arrow_outward"), 1.0);
+
+    // Reduced motion snaps the editor tool change as well.
+    edit.select_tool(AnnotationTool::Rect);
+    edit.advance_icon_fills(0.0, &look, true);
+    assert_eq!(icon_fill(&edit, "arrow_outward"), 0.0);
+    assert_eq!(icon_fill(&edit, "rectangle"), 1.0);
+}
+
+#[test]
 fn preview_scene_has_extra_controls_hints_editor_and_toasts() {
     let theme = ThemePalette::default();
     let look = LookConfig::default();
-    let mut state = OverlayState::new("/tmp/f.png", 1600, 900, 800.0, 450.0);
+    // Desktop width: the unified pill (editor row + confirm group + FAB)
+    // fits labelled here; at 800px it shrinks to icons (geometry tests).
+    let mut state = OverlayState::new("/tmp/f.png", 1600, 900, 1280.0, 720.0);
     state.pointer_move(100.0, 100.0);
     let layout = compute_layout(&state, &look);
     assert!(!layout.mode_buttons.is_empty());

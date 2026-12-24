@@ -104,7 +104,7 @@ impl ToolbarAction {
 // Capture modes, modifiers, annotations and supporting data
 // ---------------------------------------------------------------------------
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum OverlayMode {
     #[default]
     Screenshot,
@@ -144,14 +144,14 @@ impl OverlayMode {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum OverlayTarget {
     #[default]
     Region,
     Window,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OverlayColourFormat {
     #[default]
@@ -543,7 +543,7 @@ pub struct ToastFeedback {
     pub warn: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum OverlayAction {
     Confirm,
     Mode(OverlayMode),

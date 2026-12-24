@@ -7,7 +7,7 @@ pub fn build_overlay_scene(
     theme: &ThemePalette,
     look: &LookConfig,
 ) -> OverlayScene {
-    build_overlay_scene_inner(state, None, theme, look)
+    build_overlay_scene_inner(state, None, theme, look, None, None)
 }
 
 /// Builds the overlay scene with live frozen-frame sampling for the loupe
@@ -18,7 +18,20 @@ pub fn build_overlay_scene_with_image(
     theme: &ThemePalette,
     look: &LookConfig,
 ) -> OverlayScene {
-    build_overlay_scene_inner(state, Some(image), theme, look)
+    build_overlay_scene_inner(state, Some(image), theme, look, None, None)
+}
+
+/// Builds the overlay scene with the shell's hover/press hits applied as
+/// Material state-layer tints on the toolbar controls (Lucid's StateLayer).
+pub fn build_overlay_scene_with_image_and_hover(
+    state: &OverlayState,
+    image: &FrozenImage,
+    theme: &ThemePalette,
+    look: &LookConfig,
+    hover: Option<OverlayHit>,
+    pressed: Option<OverlayHit>,
+) -> OverlayScene {
+    build_overlay_scene_inner(state, Some(image), theme, look, hover, pressed)
 }
 
 pub fn build_overlay_scene_inner(
@@ -26,6 +39,8 @@ pub fn build_overlay_scene_inner(
     image: Option<&FrozenImage>,
     theme: &ThemePalette,
     look: &LookConfig,
+    hover: Option<OverlayHit>,
+    pressed: Option<OverlayHit>,
 ) -> OverlayScene {
     let live_sample = if state.pointer_in {
         image.and_then(|image| {
@@ -57,16 +72,49 @@ pub fn build_overlay_scene_inner(
     // the capture sits centred over a dimmed backdrop (Lucid ShotStage).
     let sel = state.selection;
     if state.preview && sel.w > 0.0 && sel.h > 0.0 {
-        push_rect(&mut items, 0.0, 0.0, vw, vh, 0.0, [0.0, 0.0, 0.0, 0.45]);
+        let preview_scrim = [0.0, 0.0, 0.0, if is_light { 0.45 } else { 0.62 }];
+        let right = sel.x + sel.w;
+        let bottom = sel.y + sel.h;
+        push_rect(&mut items, 0.0, 0.0, vw, sel.y.max(0.0), 0.0, preview_scrim);
         push_rect(
             &mut items,
-            sel.x,
-            sel.y + look.dp(6.0),
-            sel.w,
-            sel.h,
-            look.rad(16.0).max(8.0),
-            [0.0, 0.0, 0.0, 0.35],
+            0.0,
+            bottom,
+            vw,
+            (vh - bottom).max(0.0),
+            0.0,
+            preview_scrim,
         );
+        push_rect(
+            &mut items,
+            0.0,
+            sel.y,
+            sel.x.max(0.0),
+            sel.h,
+            0.0,
+            preview_scrim,
+        );
+        push_rect(
+            &mut items,
+            right,
+            sel.y,
+            (vw - right).max(0.0),
+            sel.h,
+            0.0,
+            preview_scrim,
+        );
+        let shadow_drop = look.dp(6.0);
+        if shadow_drop > 0.0 {
+            push_rect(
+                &mut items,
+                sel.x,
+                bottom,
+                sel.w,
+                shadow_drop,
+                0.0,
+                [0.0, 0.0, 0.0, 0.35],
+            );
+        }
         items.push(ShotDrawItem::Image {
             x: sel.x,
             y: sel.y,
@@ -106,7 +154,10 @@ pub fn build_overlay_scene_inner(
     } else {
         None
     };
-    if state.mode != OverlayMode::Colour {
+    // The markup preview already scrims only outside the capture (step
+    // 1); drawing the full-screen shade here too dimmed the very image
+    // being marked up.
+    if !state.preview && state.mode != OverlayMode::Colour {
         if let Some(hole) = shade_rect {
             let right = hole.x + hole.w;
             let bottom = hole.y + hole.h;
@@ -431,36 +482,39 @@ pub fn build_overlay_scene_inner(
 
     // Selection dimensions chip (strong primary container like ShotChip).
     let chip = layout.size_chip;
-    push_rect(
-        &mut items,
-        chip.x,
-        chip.y,
-        chip.w,
-        chip.h,
-        chip.h * 0.5,
-        rgba(theme.primary_container, 1.0),
-    );
-    items.push(ShotDrawItem::Text {
-        x: chip.x + chip.w * 0.5,
-        y: text_vcenter(chip.y + chip.h * 0.5, layout.chip_text_size),
-        text: layout.size_text.clone(),
-        size: layout.chip_text_size,
-        weight: 600,
-        color: rgba(theme.on_primary_container, 1.0),
-        family: ShotTextFamily::Mono,
-        anchor: ShotTextAnchor::Center,
-    });
+    if chip.w > 0.0 && chip.h > 0.0 {
+        push_rect(
+            &mut items,
+            chip.x,
+            chip.y,
+            chip.w,
+            chip.h,
+            chip.h * 0.5,
+            rgba(theme.primary_container, 1.0),
+        );
+        items.push(ShotDrawItem::Text {
+            x: chip.x + chip.w * 0.5,
+            y: text_vcenter(chip.y + chip.h * 0.5, layout.chip_text_size),
+            text: layout.size_text.clone(),
+            size: layout.chip_text_size,
+            weight: 600,
+            color: rgba(theme.on_primary_container, 1.0),
+            family: ShotTextFamily::Mono,
+            anchor: ShotTextAnchor::Center,
+        });
+    }
 
-    let divider = layout.divider;
-    push_rect(
-        &mut items,
-        divider.x,
-        divider.y,
-        divider.w,
-        divider.h,
-        0.0,
-        with_alpha(rgba(theme.outline, 1.0), 0.7),
-    );
+    for divider in &layout.dividers {
+        push_rect(
+            &mut items,
+            divider.x,
+            divider.y,
+            divider.w,
+            divider.h,
+            0.0,
+            with_alpha(rgba(theme.outline, 1.0), 0.7),
+        );
+    }
 
     for button in &layout.buttons {
         let rect = button.rect;
@@ -481,6 +535,19 @@ pub fn build_overlay_scene_inner(
             layout.button_radius,
             fill,
         );
+        let is_pressed = pressed == Some(OverlayHit::Primary(button.action));
+        let is_hover = hover == Some(OverlayHit::Primary(button.action));
+        if is_hover || is_pressed {
+            push_rect(
+                &mut items,
+                rect.x,
+                rect.y,
+                rect.w,
+                rect.h,
+                layout.button_radius,
+                with_alpha(ink, if is_pressed { 0.14 } else { 0.08 }),
+            );
+        }
         let label_w = if button.show_label {
             text_width(button.label, layout.text_size)
         } else {
@@ -500,6 +567,7 @@ pub fn build_overlay_scene_inner(
             size: layout.icon_size,
             color: ink,
             alpha: 1.0,
+            fill: 0.0,
         });
         if button.show_label {
             items.push(ShotDrawItem::Text {
@@ -515,26 +583,30 @@ pub fn build_overlay_scene_inner(
         }
     }
 
-    // 6. Secondary mode/editor/style/palette bars and FAB.
+    // 6. Mode/editor buttons live inside the one pill drawn above (no
+    // second bar background); the style and palette sheets are separate
+    // floating panels of their own, as in Lucid.
     let editing = state.is_marking();
-    if !editing && layout.mode_bar.w > 0.0 {
-        push_extra_bar(
+    if !editing && !layout.mode_buttons.is_empty() {
+        push_extra_buttons(
             &mut items,
-            layout.mode_bar,
             &layout.mode_buttons,
             state,
             theme,
             look,
+            hover,
+            pressed,
         );
     }
-    if editing && layout.editor_bar.w > 0.0 {
-        push_extra_bar(
+    if editing && !layout.editor_buttons.is_empty() {
+        push_extra_buttons(
             &mut items,
-            layout.editor_bar,
             &layout.editor_buttons,
             state,
             theme,
             look,
+            hover,
+            pressed,
         );
         if !layout.style_buttons.is_empty() {
             push_extra_bar(
@@ -544,6 +616,8 @@ pub fn build_overlay_scene_inner(
                 state,
                 theme,
                 look,
+                hover,
+                pressed,
             );
         }
     }
@@ -555,10 +629,14 @@ pub fn build_overlay_scene_inner(
             state,
             theme,
             look,
+            hover,
+            pressed,
         );
     }
     if let Some(fab_button) = &layout.fab_button {
-        draw_extra_button(&mut items, fab_button, state, theme, look, true);
+        draw_extra_button(
+            &mut items, fab_button, state, theme, look, true, hover, pressed,
+        );
     }
 
     // 7. Hint / toast chip.
@@ -582,7 +660,7 @@ pub fn build_overlay_scene_inner(
             fill: surface_container,
             border: Some((1.0, with_alpha(on_surface, 0.1))),
         });
-        let icon_size = look.dp(16.0).max(12.0);
+        let icon_size = look.dp(18.0).max(12.0);
         let icon_color = if layout.hint_warn {
             rgba(theme.error, 1.0)
         } else {
@@ -590,15 +668,16 @@ pub fn build_overlay_scene_inner(
         };
         items.push(ShotDrawItem::Icon {
             name: layout.hint_icon.to_owned(),
-            x: chip.x + look.dp(11.0),
+            x: chip.x + look.dp(12.0),
             y: (chip.y + (chip.h - icon_size) * 0.5).round(),
             size: icon_size,
             color: icon_color,
             alpha: 1.0,
+            fill: 0.0,
         });
         let hint_text_size = look.fs(13.0).max(9.0);
         items.push(ShotDrawItem::Text {
-            x: chip.x + look.dp(22.0) + icon_size + look.dp(6.0),
+            x: chip.x + look.dp(12.0) + icon_size + look.dp(8.0),
             y: text_vcenter(chip.y + chip.h * 0.5, hint_text_size),
             text: layout.hint_text.clone(),
             size: hint_text_size,
@@ -858,6 +937,22 @@ pub fn selection_clip(state: &OverlayState) -> Selection {
     state.selection
 }
 
+/// Draws extra buttons with no bar background of their own: the mode and
+/// editor rows share the single toolbar pill's background.
+pub fn push_extra_buttons(
+    items: &mut Vec<ShotDrawItem>,
+    buttons: &[OverlayExtraButton],
+    state: &OverlayState,
+    theme: &ThemePalette,
+    look: &LookConfig,
+    hover: Option<OverlayHit>,
+    pressed: Option<OverlayHit>,
+) {
+    for button in buttons {
+        draw_extra_button(items, button, state, theme, look, false, hover, pressed);
+    }
+}
+
 pub fn push_extra_bar(
     items: &mut Vec<ShotDrawItem>,
     bar: Rect,
@@ -865,6 +960,8 @@ pub fn push_extra_bar(
     state: &OverlayState,
     theme: &ThemePalette,
     look: &LookConfig,
+    hover: Option<OverlayHit>,
+    pressed: Option<OverlayHit>,
 ) {
     if bar.w <= 0.0 || bar.h <= 0.0 {
         return;
@@ -889,7 +986,7 @@ pub fn push_extra_bar(
         border: Some((1.0, with_alpha(rgba(theme.on_surface, 1.0), 0.06))),
     });
     for button in buttons {
-        draw_extra_button(items, button, state, theme, look, false);
+        draw_extra_button(items, button, state, theme, look, false, hover, pressed);
     }
 }
 
@@ -900,14 +997,18 @@ pub fn draw_extra_button(
     theme: &ThemePalette,
     look: &LookConfig,
     fab: bool,
+    hover: Option<OverlayHit>,
+    pressed: Option<OverlayHit>,
 ) {
     let rect = button.rect;
     if rect.w <= 0.0 || rect.h <= 0.0 {
         return;
     }
+    let is_pressed = pressed == Some(OverlayHit::Action(button.action));
+    let is_hover = hover == Some(OverlayHit::Action(button.action));
     let on_surface = rgba(theme.on_surface, 1.0);
     let on_surface_variant = rgba(theme.on_surface_variant, 1.0);
-    let icon_size = look.dp(22.0).max(14.0);
+    let icon_size = look.dp(24.0).max(16.0);
     let text_size = look.fs(13.0).max(9.0);
 
     // Colour and size swatches / palette chips are drawn without fills.
@@ -1010,6 +1111,17 @@ pub fn draw_extra_button(
                 rect.h * 0.5
             };
             push_rect(items, rect.x, rect.y, rect.w, rect.h, radius, fill);
+            if is_hover || is_pressed {
+                push_rect(
+                    items,
+                    rect.x,
+                    rect.y,
+                    rect.w,
+                    rect.h,
+                    radius,
+                    with_alpha(ink, if is_pressed { 0.14 } else { 0.08 }),
+                );
+            }
             items.push(ShotDrawItem::Text {
                 x: rect.x + rect.w * 0.5,
                 y: text_vcenter(rect.y + rect.h * 0.5, text_size),
@@ -1077,7 +1189,9 @@ pub fn draw_extra_button(
             [0.0, 0.0, 0.0, if is_light { 0.18 } else { 0.38 }],
         );
     }
-    let radius = if fab {
+    let radius = if is_pressed {
+        look.rad(12.0).max(6.0)
+    } else if fab {
         look.rad(16.0).max(8.0)
     } else if button.active {
         look.rad(16.0).max(8.0)
@@ -1086,6 +1200,17 @@ pub fn draw_extra_button(
     };
     if fill[3] > 0.0 {
         push_rect(items, rect.x, rect.y, rect.w, rect.h, radius, fill);
+    }
+    if is_hover || is_pressed {
+        push_rect(
+            items,
+            rect.x,
+            rect.y,
+            rect.w,
+            rect.h,
+            radius,
+            with_alpha(ink, if is_pressed { 0.14 } else { 0.08 }),
+        );
     }
 
     // Palette / style dot inside the colour-and-size button.
@@ -1117,6 +1242,7 @@ pub fn draw_extra_button(
             size: icon_size,
             color: ink,
             alpha: 1.0,
+            fill: state.icon_fill(button.action),
         });
         items.push(ShotDrawItem::Text {
             x: content_x + icon_size + look.dp(8.0),
@@ -1136,6 +1262,7 @@ pub fn draw_extra_button(
             size: icon_size,
             color: ink,
             alpha: 1.0,
+            fill: state.icon_fill(button.action),
         });
     } else {
         items.push(ShotDrawItem::Text {

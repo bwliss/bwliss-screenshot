@@ -463,6 +463,102 @@ pub const ANNOTATION_INK_TAIL: [[u8; 3]; 6] = [
     [0x20, 0x21, 0x24],
 ];
 
+/// Markup-entry default tool. Deliberate Bwliss deviation from Lucidshot,
+/// whose editor opens on the arrow tool: every new markup session starts
+/// with the pen selected. Switching tools afterwards is unaffected, and
+/// re-entering markup re-applies this default.
+pub const DEFAULT_MARKUP_TOOL: AnnotationTool = AnnotationTool::Pen;
+/// Markup-entry default ink: index into `ink_palette()` picking the red
+/// swatch (`ANNOTATION_INK_TAIL[0]`, `#ff5449`) after the theme primary.
+pub const DEFAULT_MARKUP_INK_INDEX: usize = 1;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct IconFillTween {
+    value: f32,
+    from: f32,
+    to: f32,
+    elapsed: f32,
+    duration: f32,
+    active: bool,
+}
+
+impl IconFillTween {
+    fn new(value: f32) -> Self {
+        Self {
+            value,
+            from: value,
+            to: value,
+            elapsed: 0.0,
+            duration: 0.0,
+            active: false,
+        }
+    }
+
+    fn snap_to(&mut self, value: f32) {
+        self.value = value;
+        self.from = value;
+        self.to = value;
+        self.elapsed = 0.0;
+        self.duration = 0.0;
+        self.active = false;
+    }
+
+    fn retarget(&mut self, to: f32, duration: f32) {
+        if (self.to - to).abs() < 1e-5 && (self.active || (self.value - to).abs() < 1e-5) {
+            return;
+        }
+        self.from = self.value;
+        self.to = to;
+        self.elapsed = 0.0;
+        self.duration = duration.max(0.0);
+        if self.duration <= 1e-5 || (self.value - to).abs() < 1e-6 {
+            self.value = to;
+            self.active = false;
+        } else {
+            self.active = true;
+        }
+    }
+
+    fn advance(&mut self, dt: f32) {
+        if !self.active || !dt.is_finite() || dt <= 0.0 {
+            return;
+        }
+        self.elapsed += dt;
+        if self.elapsed >= self.duration {
+            self.value = self.to;
+            self.active = false;
+        } else {
+            let t = (self.elapsed / self.duration).clamp(0.0, 1.0);
+            self.value = self.from + (self.to - self.from) * screenshot_emphasized_decel(t);
+        }
+    }
+}
+
+fn screenshot_emphasized_decel(t: f32) -> f32 {
+    let x = t.clamp(0.0, 1.0);
+    if x <= 0.0 {
+        return 0.0;
+    }
+    if x >= 1.0 {
+        return 1.0;
+    }
+    let bezier = |u: f32, a: f32, b: f32| {
+        let v = 1.0 - u;
+        3.0 * v * v * u * a + 3.0 * v * u * u * b + u * u * u
+    };
+    let mut lo = 0.0_f32;
+    let mut hi = 1.0_f32;
+    for _ in 0..24 {
+        let mid = (lo + hi) * 0.5;
+        if bezier(mid, 0.05, 0.1) < x {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    bezier((lo + hi) * 0.5, 0.7, 1.0)
+}
+
 /// Pure overlay state: viewport geometry, frozen image identity, selection
 /// drag state and the pointer. Rendering and hit-testing are derived from it.
 #[derive(Clone, Debug, PartialEq)]
@@ -516,6 +612,7 @@ pub struct OverlayState {
     anchor: Point,
     pub adjustment: Option<(Selection, Grip)>,
     last_pointer: Point,
+    icon_fills: std::collections::HashMap<OverlayAction, IconFillTween>,
 }
 
 pub fn sanitize_viewport(value: f32, fallback: u32) -> f32 {
@@ -551,7 +648,7 @@ impl OverlayState {
     ) -> Self {
         let image_width = image_width.max(1);
         let image_height = image_height.max(1);
-        Self {
+        let mut state = Self {
             frozen_path: frozen_path.into(),
             image_width,
             image_height,
@@ -581,8 +678,8 @@ impl OverlayState {
             recording_active: false,
             markup: false,
             preview: false,
-            tool: AnnotationTool::Arrow,
-            ink_index: 0,
+            tool: DEFAULT_MARKUP_TOOL,
+            ink_index: DEFAULT_MARKUP_INK_INDEX,
             size_index: 1,
             styles_open: false,
             annotations: Vec::new(),
@@ -596,7 +693,110 @@ impl OverlayState {
             anchor: Point::default(),
             adjustment: None,
             last_pointer: Point::default(),
+            icon_fills: std::collections::HashMap::new(),
+        };
+        state.snap_icon_fills();
+        state
+    }
+
+    fn icon_fill_target(&self, action: OverlayAction) -> Option<bool> {
+        match action {
+            OverlayAction::Mode(mode) => Some(self.mode == mode),
+            OverlayAction::Target(target) => Some(self.target == target),
+            OverlayAction::Tool(tool) => Some(self.tool == tool),
+            OverlayAction::ToggleMarkup => Some(self.markup),
+            OverlayAction::ToggleStyles => Some(self.styles_open),
+            OverlayAction::ToggleMic => Some(self.mic),
+            OverlayAction::ToggleSystem => Some(self.system),
+            OverlayAction::CycleTimer => {
+                let timer_value = if self.mode == OverlayMode::Record {
+                    self.record_countdown
+                } else {
+                    self.countdown_remaining.unwrap_or(self.timer_secs)
+                };
+                Some(timer_value > 0)
+            }
+            _ => None,
         }
+    }
+
+    fn stateful_icon_actions() -> Vec<OverlayAction> {
+        let mut actions = Vec::new();
+        actions.extend(OverlayMode::ALL.map(OverlayAction::Mode));
+        actions.extend([OverlayTarget::Region, OverlayTarget::Window].map(OverlayAction::Target));
+        actions.extend(AnnotationTool::ALL.map(OverlayAction::Tool));
+        actions.extend([
+            OverlayAction::ToggleMarkup,
+            OverlayAction::ToggleStyles,
+            OverlayAction::ToggleMic,
+            OverlayAction::ToggleSystem,
+            OverlayAction::CycleTimer,
+        ]);
+        actions
+    }
+
+    /// Snaps active-state icon fills to the current state (used on creation so
+    /// only subsequent state changes morph).
+    pub fn snap_icon_fills(&mut self) {
+        for action in Self::stateful_icon_actions() {
+            let target = if self.icon_fill_target(action).unwrap_or(false) {
+                1.0
+            } else {
+                0.0
+            };
+            self.icon_fills.insert(action, IconFillTween::new(target));
+        }
+    }
+
+    /// Current Material Symbols FILL value for a toolbar button icon.
+    pub fn icon_fill(&self, action: OverlayAction) -> f32 {
+        self.icon_fills
+            .get(&action)
+            .map(|tween| tween.value)
+            .unwrap_or_else(|| {
+                if self.icon_fill_target(action).unwrap_or(false) {
+                    1.0
+                } else {
+                    0.0
+                }
+            })
+            .clamp(0.0, 1.0)
+    }
+
+    /// Advances active-tool icon fill tweens (emphasized decel, `look.ms(200)`).
+    /// Reduced motion snaps to the target.
+    pub fn advance_icon_fills(&mut self, dt: f32, look: &LookConfig, reduced: bool) -> bool {
+        let duration = if reduced {
+            0.0
+        } else {
+            (look.ms(200.0) / 1000.0).max(0.0)
+        };
+        let mut changed = false;
+        for action in Self::stateful_icon_actions() {
+            let target = if self.icon_fill_target(action).unwrap_or(false) {
+                1.0
+            } else {
+                0.0
+            };
+            let tween = self
+                .icon_fills
+                .entry(action)
+                .or_insert_with(|| IconFillTween::new(target));
+            if reduced {
+                if (tween.value - target).abs() > 1e-5 || tween.active {
+                    changed = true;
+                }
+                tween.snap_to(target);
+            } else {
+                let before = tween.value;
+                tween.retarget(target, duration);
+                if dt.is_finite() {
+                    tween.advance(dt.max(0.0));
+                }
+                changed |= (tween.value - before).abs() > 1e-5 || tween.active;
+            }
+        }
+        changed
     }
 
     pub fn set_theme_primary(&mut self, rgb: [u8; 3]) {
@@ -699,6 +899,9 @@ impl OverlayState {
             return false;
         }
         self.phase = OverlayPhase::Selected;
+        if self.markup {
+            self.apply_markup_defaults();
+        }
         self.hover_window = Some(index);
         true
     }
@@ -848,6 +1051,9 @@ impl OverlayState {
             h: self.viewport_height,
         };
         self.phase = OverlayPhase::Selected;
+        if self.markup {
+            self.apply_markup_defaults();
+        }
     }
 
     pub fn set_timer_secs(&mut self, seconds: u32) {
@@ -1248,6 +1454,10 @@ impl OverlayState {
             let _ = previous;
         } else {
             self.phase = OverlayPhase::Selected;
+            if self.markup {
+                // A fresh selection with markup preset starts marking up.
+                self.apply_markup_defaults();
+            }
         }
     }
 
@@ -1345,13 +1555,28 @@ impl OverlayState {
         self.timer_fired = false;
     }
 
+    /// Applies the markup-entry defaults (pen, red ink). Called when a
+    /// markup session starts, however it was entered: toggling markup on,
+    /// a selection committing while markup is preset, or the shell's
+    /// markup-preview stage. Later tool/ink choices are untouched.
+    fn apply_markup_defaults(&mut self) {
+        self.tool = DEFAULT_MARKUP_TOOL;
+        self.ink_index = DEFAULT_MARKUP_INK_INDEX;
+    }
+
+    /// Enters markup mode with the entry-default pen/red selection.
+    pub fn enter_markup(&mut self) {
+        self.markup = true;
+        self.apply_markup_defaults();
+        self.styles_open = false;
+        self.hint_fresh = true;
+    }
+
     pub fn toggle_markup(&mut self) {
         if self.markup {
             self.leave_markup();
         } else {
-            self.markup = true;
-            self.styles_open = false;
-            self.hint_fresh = true;
+            self.enter_markup();
         }
     }
 

@@ -1150,6 +1150,7 @@ pub fn build_recording_hud_scene(
                     size: icon_size,
                     color: rgba(theme.on_error, 1.0),
                     alpha: 1.0,
+                    fill: 0.0,
                 });
                 items.push(ShotDrawItem::Text {
                     x: content_x + icon_size + gap,
@@ -1185,6 +1186,7 @@ pub fn build_recording_hud_scene(
                         rgba(theme.on_surface_variant, 1.0)
                     },
                     alpha: 1.0,
+                    fill: 0.0,
                 });
             }
         }
