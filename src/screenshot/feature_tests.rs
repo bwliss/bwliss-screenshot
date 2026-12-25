@@ -682,24 +682,24 @@ fn active_toolbar_icons_morph_fill_axis_with_reduced_snap() {
             .unwrap_or_else(|| panic!("{glyph} icon missing"))
     };
 
-    // Mode selection morphs from Screenshot toward Record.
+    // Mode selection morphs from Screenshot toward Colour.
     let mut state = OverlayState::new("/tmp/f.png", 1600, 900, 1280.0, 720.0);
-    assert_eq!(icon_fill(&state, "screen_record"), 0.0);
-    state.set_mode(OverlayMode::Record);
+    assert_eq!(icon_fill(&state, "colorize"), 0.0);
+    state.set_mode(OverlayMode::Colour);
     state.advance_icon_fills(0.0, &look, false);
-    assert_eq!(icon_fill(&state, "screen_record"), 0.0);
+    assert_eq!(icon_fill(&state, "colorize"), 0.0);
     state.advance_icon_fills(0.05, &look, false);
-    let mid = icon_fill(&state, "screen_record");
+    let mid = icon_fill(&state, "colorize");
     assert!(mid > 0.0 && mid < 1.0, "mid mode fill {mid}");
     state.advance_icon_fills(0.6, &look, false);
-    assert_eq!(icon_fill(&state, "screen_record"), 1.0);
-    assert_eq!(icon_fill(&state, "colorize"), 0.0);
+    assert_eq!(icon_fill(&state, "colorize"), 1.0);
+    assert_eq!(icon_fill(&state, "screenshot_region"), 0.0);
 
     // Reduced motion snaps straight to the selected mode.
-    state.set_mode(OverlayMode::Colour);
+    state.set_mode(OverlayMode::Screenshot);
     state.advance_icon_fills(0.0, &look, true);
-    assert_eq!(icon_fill(&state, "colorize"), 1.0);
-    assert_eq!(icon_fill(&state, "screen_record"), 0.0);
+    assert_eq!(icon_fill(&state, "screenshot_region"), 1.0);
+    assert_eq!(icon_fill(&state, "colorize"), 0.0);
 
     // Annotation editor tool switch morphs the two affected FILL axes.
     let mut edit = OverlayState::new("/tmp/f.png", 1600, 900, 1280.0, 720.0);

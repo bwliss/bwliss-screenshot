@@ -132,7 +132,10 @@ pub fn compute_layout_inner(
             false,
         )));
     } else {
-        for mode in OverlayMode::ALL {
+        for mode in OverlayMode::ALL
+            .into_iter()
+            .filter(|m| *m != OverlayMode::Record)
+        {
             let active = state.mode == mode;
             let is_recording = mode == OverlayMode::Record && state.recording_active;
             cells.push(Cell::Extra(extra(
