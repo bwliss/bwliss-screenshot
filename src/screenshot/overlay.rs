@@ -604,6 +604,7 @@ pub struct OverlayState {
     pub text_input: Option<TextInputState>,
     pub toast: Option<ToastFeedback>,
     pub toast_anim: f32,
+    pub target_slide: f32,
     pub hint_fresh: bool,
     /// Edge/window snapping reach in logical pixels; `0` disables snapping.
     pub snap_radius: f32,
@@ -691,6 +692,7 @@ impl OverlayState {
             text_input: None,
             toast: None,
             toast_anim: 1.0,
+            target_slide: 0.0,
             hint_fresh: true,
             snap_radius: 0.0,
             primary_rgb: [0xff, 0xb8, 0x94],
@@ -929,12 +931,31 @@ impl OverlayState {
     }
 
     pub fn advance_toast(&mut self, dt: f32) -> bool {
-        if self.toast.is_none() || self.toast_anim >= 1.0 {
-            return false;
+        let mut changed = false;
+        if self.toast.is_some() && self.toast_anim < 1.0 {
+            let next = (self.toast_anim + dt.max(0.0) / 0.28).min(1.0);
+            if (next - self.toast_anim).abs() > 1e-4 {
+                self.toast_anim = next;
+                changed = true;
+            }
         }
-        let next = (self.toast_anim + dt.max(0.0) / 0.28).min(1.0);
-        let changed = (next - self.toast_anim).abs() > 1e-4;
-        self.toast_anim = next;
+        let target_goal = if self.target == OverlayTarget::Window {
+            1.0
+        } else {
+            0.0
+        };
+        let diff = target_goal - self.target_slide;
+        if diff.abs() > 0.002 {
+            let k = (1.0 - (-dt.max(0.0) * 18.0).exp()).clamp(0.0, 1.0);
+            self.target_slide += diff * k;
+            if (target_goal - self.target_slide).abs() <= 0.002 {
+                self.target_slide = target_goal;
+            }
+            changed = true;
+        } else if self.target_slide != target_goal {
+            self.target_slide = target_goal;
+            changed = true;
+        }
         changed
     }
 

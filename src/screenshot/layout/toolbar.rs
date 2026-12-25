@@ -184,23 +184,8 @@ pub fn compute_layout_inner(
                     false,
                 )));
             }
-            cells.push(Cell::Divider);
-            let timer_value = if state.mode == OverlayMode::Record {
-                state.record_countdown
-            } else {
-                state.countdown_remaining.unwrap_or(state.timer_secs)
-            };
-            cells.push(Cell::Extra(extra(
-                OverlayAction::CycleTimer,
-                "timer",
-                "Timer",
-                timer_value > 0,
-                false,
-                (timer_value > 0).then(|| timer_value.to_string()),
-                false,
-                false,
-            )));
             if state.mode == OverlayMode::Screenshot {
+                cells.push(Cell::Divider);
                 cells.push(Cell::Extra(extra(
                     OverlayAction::ToggleMarkup,
                     "edit",

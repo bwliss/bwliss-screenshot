@@ -985,8 +985,42 @@ pub fn push_extra_buttons(
     hover: Option<OverlayHit>,
     pressed: Option<OverlayHit>,
 ) {
+    // Draw a single sliding active pill interpolating between Region and Window.
+    let region_btn = buttons
+        .iter()
+        .find(|b| b.action == OverlayAction::Target(OverlayTarget::Region));
+    let window_btn = buttons
+        .iter()
+        .find(|b| b.action == OverlayAction::Target(OverlayTarget::Window));
+    if let (Some(reg), Some(win)) = (region_btn, window_btn) {
+        let t = state.target_slide.clamp(0.0, 1.0);
+        let rx = reg.rect.x + (win.rect.x - reg.rect.x) * t;
+        let ry = reg.rect.y + (win.rect.y - reg.rect.y) * t;
+        let rw = reg.rect.w + (win.rect.w - reg.rect.w) * t;
+        let rh = reg.rect.h + (win.rect.h - reg.rect.h) * t;
+        items.push(ShotDrawItem::Rect {
+            x: rx,
+            y: ry,
+            w: rw,
+            h: rh,
+            radii: [rh * 0.5; 4],
+            fill: rgba(theme.primary, 1.0),
+            border: None,
+        });
+    }
     for button in buttons {
-        draw_extra_button(items, button, state, theme, look, false, hover, pressed);
+        let is_target_pair = matches!(
+            button.action,
+            OverlayAction::Target(OverlayTarget::Region | OverlayTarget::Window)
+        ) && region_btn.is_some()
+            && window_btn.is_some();
+        if is_target_pair {
+            let mut copy = button.clone();
+            copy.active = false;
+            draw_extra_button(items, &copy, state, theme, look, false, hover, pressed);
+        } else {
+            draw_extra_button(items, button, state, theme, look, false, hover, pressed);
+        }
     }
 }
 
