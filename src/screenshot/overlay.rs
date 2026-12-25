@@ -603,6 +603,7 @@ pub struct OverlayState {
     pub draft: Option<Annotation>,
     pub text_input: Option<TextInputState>,
     pub toast: Option<ToastFeedback>,
+    pub toast_anim: f32,
     pub hint_fresh: bool,
     /// Edge/window snapping reach in logical pixels; `0` disables snapping.
     pub snap_radius: f32,
@@ -613,6 +614,8 @@ pub struct OverlayState {
     pub adjustment: Option<(Selection, Grip)>,
     last_pointer: Point,
     icon_fills: std::collections::HashMap<OverlayAction, IconFillTween>,
+    /// Animated `0.0` (bottom) -> `1.0` (top) override for the toolbar flip.
+    pub toolbar_high_t: Option<f32>,
 }
 
 pub fn sanitize_viewport(value: f32, fallback: u32) -> f32 {
@@ -687,6 +690,7 @@ impl OverlayState {
             draft: None,
             text_input: None,
             toast: None,
+            toast_anim: 1.0,
             hint_fresh: true,
             snap_radius: 0.0,
             primary_rgb: [0xff, 0xb8, 0x94],
@@ -694,6 +698,7 @@ impl OverlayState {
             adjustment: None,
             last_pointer: Point::default(),
             icon_fills: std::collections::HashMap::new(),
+            toolbar_high_t: None,
         };
         state.snap_icon_fills();
         state
@@ -919,11 +924,23 @@ impl OverlayState {
             icon,
             warn,
         });
+        self.toast_anim = 0.0;
         self.hint_fresh = true;
+    }
+
+    pub fn advance_toast(&mut self, dt: f32) -> bool {
+        if self.toast.is_none() || self.toast_anim >= 1.0 {
+            return false;
+        }
+        let next = (self.toast_anim + dt.max(0.0) / 0.28).min(1.0);
+        let changed = (next - self.toast_anim).abs() > 1e-4;
+        self.toast_anim = next;
+        changed
     }
 
     pub fn clear_toast(&mut self) {
         self.toast = None;
+        self.toast_anim = 1.0;
     }
 
     pub fn notify_saved(&mut self, path: &Path) {
@@ -936,6 +953,22 @@ impl OverlayState {
 
     pub fn notify_copied(&mut self) {
         self.set_toast("Copied to clipboard", "content_copy", false);
+    }
+
+    pub fn notify_copied_text(&mut self, text: &str) {
+        let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if collapsed.is_empty() {
+            self.set_toast("Copied: \"\"", "check_circle", false);
+            return;
+        }
+        let limit = 42;
+        let preview = if collapsed.chars().count() > limit {
+            let cut: String = collapsed.chars().take(limit - 1).collect();
+            format!("{cut}…")
+        } else {
+            collapsed
+        };
+        self.set_toast(format!("Copied: \"{preview}\""), "check_circle", false);
     }
 
     pub fn notify_error(&mut self, message: impl Into<String>) {

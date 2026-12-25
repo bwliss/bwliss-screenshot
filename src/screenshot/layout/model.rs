@@ -128,6 +128,8 @@ pub struct OverlayLayout {
     pub hint_icon: &'static str,
     pub hint_warn: bool,
     pub hint_is_toast: bool,
+    pub hint_success: bool,
+    pub hint_slide: f32,
     pub countdown_badge: Option<Rect>,
     pub countdown_text: Option<String>,
     pub countdown_caption: Rect,

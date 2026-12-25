@@ -408,7 +408,11 @@ pub fn compute_layout_inner(
     let reaches_low = state.selection_bottom() > low_y - look.dp(16.0);
     let clear_high = state.selection.y > high_y + bar_h + look.dp(16.0);
     let high = has_sel && reaches_low && clear_high;
-    let toolbar_y = (if high { high_y } else { low_y }).clamp(0.0, (vh - bar_h).max(0.0));
+    let flip_t = state
+        .toolbar_high_t
+        .unwrap_or(if high { 1.0 } else { 0.0 })
+        .clamp(0.0, 1.0);
+    let toolbar_y = (low_y + (high_y - low_y) * flip_t).clamp(0.0, (vh - bar_h).max(0.0));
 
     let toolbar = Rect {
         x: toolbar_x.round(),
@@ -621,6 +625,11 @@ pub fn compute_layout_inner(
     // still shows, clear of the selection.
     let hint_is_toast = state.toast.is_some();
     let hint_warn = state.toast.as_ref().is_some_and(|toast| toast.warn);
+    let hint_success = state
+        .toast
+        .as_ref()
+        .is_some_and(|toast| !toast.warn && toast.text.starts_with("Copied:"));
+    let hint_slide = state.toast_anim.clamp(0.0, 1.0);
     let hint_icon = if let Some(toast) = &state.toast {
         toast.icon
     } else {
@@ -640,29 +649,56 @@ pub fn compute_layout_inner(
     } else {
         String::new()
     };
-    let hint_h = look.dp(32.0).max(24.0);
-    let hint_text_size = look.fs(13.0).max(9.0);
-    let hint_icon_size = look.dp(18.0).max(12.0);
-    // Symmetric padding: 12dp | icon | 8dp | text | 12dp (painting in
-    // scene.rs uses the same insets).
+    let hint_h = if hint_is_toast {
+        look.dp(48.0).max(36.0)
+    } else {
+        look.dp(32.0).max(24.0)
+    };
+    let hint_text_size = if hint_is_toast {
+        look.fs(16.0).max(12.0)
+    } else {
+        look.fs(13.0).max(9.0)
+    };
+    let hint_icon_size = if hint_is_toast {
+        look.dp(24.0).max(17.0)
+    } else {
+        look.dp(18.0).max(12.0)
+    };
+    // Symmetric padding: 16dp | icon | 10dp | text | 16dp for toasts.
+    let hint_pad = if hint_is_toast {
+        look.dp(16.0)
+    } else {
+        look.dp(12.0)
+    };
     let hint_w = if hint_text.is_empty() {
         0.0
     } else {
-        (look.dp(12.0)
+        (hint_pad
             + hint_icon_size
-            + look.dp(8.0)
+            + if hint_is_toast { look.dp(10.0) } else { look.dp(8.0) }
             + text_width(&hint_text, hint_text_size)
-            + look.dp(12.0))
+            + hint_pad)
         .min(vw - look.dp(16.0))
     };
-    let hint_x = ((vw - hint_w) * 0.5).max(look.dp(8.0));
-    let mut hint_y = (if high {
-        vh - dock_band - look.dp(40.0) - hint_h
+    let (hint_x, mut hint_y) = if hint_is_toast && hint_w > 0.0 {
+        let px = (state.pointer.x + look.dp(18.0)).clamp(look.dp(8.0), (vw - hint_w - look.dp(8.0)).max(look.dp(8.0)));
+        let py = if state.pointer.y + look.dp(24.0) + hint_h <= vh - look.dp(8.0) {
+            state.pointer.y + look.dp(24.0)
+        } else {
+            (state.pointer.y - hint_h - look.dp(14.0)).max(look.dp(8.0))
+        };
+        (px, py)
     } else {
-        look.dp(28.0)
-    })
-    .clamp(0.0, (vh - hint_h).max(0.0));
-    if has_sel && hint_w > 0.0 {
+        let hx = ((vw - hint_w) * 0.5).max(look.dp(8.0));
+        let hy = (if high {
+            vh - dock_band - look.dp(40.0) - hint_h
+        } else {
+            look.dp(28.0)
+        })
+        .clamp(0.0, (vh - hint_h).max(0.0));
+        (hx, hy)
+    };
+    if has_sel && hint_w > 0.0 && !hint_is_toast {
         let sel = state.selection;
         let overlaps = |y: f32| {
             hint_x < sel.x + sel.w + look.dp(8.0)
@@ -829,6 +865,8 @@ pub fn compute_layout_inner(
         hint_icon,
         hint_warn,
         hint_is_toast,
+        hint_success,
+        hint_slide,
         countdown_badge,
         countdown_text,
         countdown_caption,

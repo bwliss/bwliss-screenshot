@@ -642,47 +642,84 @@ pub fn build_overlay_scene_inner(
     // 7. Hint / toast chip.
     if layout.hint_chip.w > 0.0 {
         let chip = layout.hint_chip;
+        let is_toast = layout.hint_is_toast;
+        let t = if is_toast {
+            let p = layout.hint_slide.clamp(0.0, 1.0);
+            1.0 - (1.0 - p) * (1.0 - p) * (1.0 - p)
+        } else {
+            1.0
+        };
+        let slide_y = if is_toast { (1.0 - t) * look.dp(10.0) } else { 0.0 };
+        let slide_x = if is_toast { -(1.0 - t) * look.dp(12.0) } else { 0.0 };
+        let fill = if layout.hint_success {
+            [0.12, 0.56, 0.27, 0.96]
+        } else {
+            surface_container
+        };
+        let border = if layout.hint_success {
+            Some((1.0, [0.38, 0.86, 0.52, 0.55]))
+        } else {
+            Some((1.0, with_alpha(on_surface, 0.1)))
+        };
+        let cy = chip.y + slide_y;
         push_rect(
             &mut items,
             chip.x,
-            chip.y + look.dp(2.0),
+            cy + look.dp(3.0),
             chip.w,
             chip.h,
             chip.h * 0.5,
-            [0.0, 0.0, 0.0, if is_light { 0.12 } else { 0.3 }],
+            [0.0, 0.0, 0.0, if is_light { 0.14 } else { 0.34 }],
         );
         items.push(ShotDrawItem::Rect {
             x: chip.x,
-            y: chip.y,
+            y: cy,
             w: chip.w,
             h: chip.h,
             radii: [chip.h * 0.5; 4],
-            fill: surface_container,
-            border: Some((1.0, with_alpha(on_surface, 0.1))),
+            fill,
+            border,
         });
-        let icon_size = look.dp(18.0).max(12.0);
-        let icon_color = if layout.hint_warn {
+        let pad = if is_toast { look.dp(16.0) } else { look.dp(12.0) };
+        let gap = if is_toast { look.dp(10.0) } else { look.dp(8.0) };
+        let icon_size = if is_toast {
+            look.dp(24.0).max(17.0)
+        } else {
+            look.dp(18.0).max(12.0)
+        };
+        let icon_color = if layout.hint_success {
+            [1.0, 1.0, 1.0, 1.0]
+        } else if layout.hint_warn {
             rgba(theme.error, 1.0)
         } else {
             primary
         };
+        let text_color = if layout.hint_success {
+            [1.0, 1.0, 1.0, (0.25 + 0.75 * t).clamp(0.0, 1.0)]
+        } else {
+            with_alpha(on_surface, (0.25 + 0.75 * t).clamp(0.0, 1.0))
+        };
         items.push(ShotDrawItem::Icon {
             name: layout.hint_icon.to_owned(),
-            x: chip.x + look.dp(12.0),
-            y: (chip.y + (chip.h - icon_size) * 0.5).round(),
+            x: chip.x + pad + slide_x,
+            y: (cy + (chip.h - icon_size) * 0.5).round(),
             size: icon_size,
             color: icon_color,
-            alpha: 1.0,
-            fill: 0.0,
+            alpha: (0.25 + 0.75 * t).clamp(0.0, 1.0),
+            fill: if layout.hint_success { 1.0 } else { 0.0 },
         });
-        let hint_text_size = look.fs(13.0).max(9.0);
+        let hint_text_size = if is_toast {
+            look.fs(16.0).max(12.0)
+        } else {
+            look.fs(13.0).max(9.0)
+        };
         items.push(ShotDrawItem::Text {
-            x: chip.x + look.dp(12.0) + icon_size + look.dp(8.0),
-            y: text_vcenter(chip.y + chip.h * 0.5, hint_text_size),
+            x: chip.x + pad + icon_size + gap + slide_x,
+            y: text_vcenter(cy + chip.h * 0.5, hint_text_size),
             text: layout.hint_text.clone(),
             size: hint_text_size,
-            weight: 500,
-            color: on_surface,
+            weight: if layout.hint_success { 600 } else { 500 },
+            color: text_color,
             family: ShotTextFamily::Sans,
             anchor: ShotTextAnchor::Start,
         });

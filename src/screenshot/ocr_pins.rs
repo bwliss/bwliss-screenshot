@@ -354,19 +354,156 @@ pub fn runtime_temp_base() -> PathBuf {
         .unwrap_or_else(env::temp_dir)
 }
 
+/// Candidate tessdata directories checked in preference order (`~/.local/share/tessdata`
+/// first so user-installed multi-language packs take precedence without root).
+pub fn tessdata_dirs() -> Vec<std::path::PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(env_dir) = std::env::var_os("TESSDATA_PREFIX") {
+        let p = std::path::PathBuf::from(env_dir);
+        if p.is_dir() {
+            dirs.push(p);
+        }
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        let local = std::path::PathBuf::from(home).join(".local/share/tessdata");
+        if local.is_dir() && !dirs.iter().any(|d| d == &local) {
+            dirs.push(local);
+        }
+    }
+    for sys in ["/usr/share/tessdata", "/usr/share/tesseract-ocr/5/tessdata"] {
+        let p = std::path::PathBuf::from(sys);
+        if p.is_dir() && !dirs.iter().any(|d| d == &p) {
+            dirs.push(p);
+        }
+    }
+    dirs
+}
+
+fn langs_in_dir(dir: &Path) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut langs: Vec<String> = entries
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            let code = name.strip_suffix(".traineddata")?;
+            if code.is_empty() || code == "osd" || code == "equ" {
+                return None;
+            }
+            Some(code.to_owned())
+        })
+        .collect();
+    langs.sort();
+    langs
+}
+
+/// Resolves the best `(tessdata_dir, lang_spec)` pair for `requested` against
+/// actually installed traineddata files so OCR never fails solely because
+/// `eng.traineddata` is missing from `/usr/share/tessdata`.
+pub fn resolve_ocr_lang(requested: &str) -> (Option<std::path::PathBuf>, String) {
+    let dirs = tessdata_dirs();
+    let req_parts: Vec<&str> = requested
+        .split('+')
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != "auto")
+        .collect();
+
+    // Prefer the first directory containing the largest number of requested languages.
+    if !req_parts.is_empty() {
+        let mut best_match: Option<(std::path::PathBuf, Vec<String>)> = None;
+        for dir in &dirs {
+            let avail = langs_in_dir(dir);
+            let matched: Vec<String> = req_parts
+                .iter()
+                .filter(|r| avail.iter().any(|a| a == *r))
+                .map(|r| (*r).to_owned())
+                .collect();
+            if !matched.is_empty()
+                && best_match
+                    .as_ref()
+                    .is_none_or(|(_, cur)| matched.len() > cur.len())
+            {
+                best_match = Some((dir.clone(), matched));
+            }
+        }
+        if let Some((dir, matched)) = best_match {
+            return (Some(dir), matched.join("+"));
+        }
+    }
+
+    // Fallback: pick the directory with the most installed languages, keeping a
+    // fast multilingual trio covering common scripts when present.
+    let mut best_dir: Option<(std::path::PathBuf, Vec<String>)> = None;
+    for dir in &dirs {
+        let avail = langs_in_dir(dir);
+        if !avail.is_empty()
+            && best_dir
+                .as_ref()
+                .is_none_or(|(_, cur)| avail.len() > cur.len())
+        {
+            best_dir = Some((dir.clone(), avail));
+        }
+    }
+    if let Some((dir, avail)) = best_dir {
+        let preferred = ["eng", "rus", "kaz", "deu", "fra", "spa"];
+        let mut chosen: Vec<String> = preferred
+            .iter()
+            .filter(|p| avail.iter().any(|a| a == *p))
+            .map(|p| (*p).to_owned())
+            .collect();
+        if chosen.is_empty() {
+            chosen = avail.into_iter().take(4).collect();
+        }
+        return (Some(dir), chosen.join("+"));
+    }
+    (None, if req_parts.is_empty() { "eng".to_owned() } else { req_parts.join("+") })
+}
+
+fn ocr_sample_bilinear(gray: &[u8], w: usize, h: usize, sx: f32, sy: f32) -> u8 {
+    let x0 = sx.floor().clamp(0.0, (w - 1) as f32) as usize;
+    let y0 = sy.floor().clamp(0.0, (h - 1) as f32) as usize;
+    let x1 = (x0 + 1).min(w - 1);
+    let y1 = (y0 + 1).min(h - 1);
+    let fx = (sx - x0 as f32).clamp(0.0, 1.0);
+    let fy = (sy - y0 as f32).clamp(0.0, 1.0);
+    let p00 = f32::from(gray[y0 * w + x0]);
+    let p10 = f32::from(gray[y0 * w + x1]);
+    let p01 = f32::from(gray[y1 * w + x0]);
+    let p11 = f32::from(gray[y1 * w + x1]);
+    let top = p00 + (p10 - p00) * fx;
+    let bot = p01 + (p11 - p01) * fx;
+    (top + (bot - top) * fy).round().clamp(0.0, 255.0) as u8
+}
+
 pub fn ocr_upscale_gray(image: &FrozenImage, invert: bool) -> Result<FrozenImage, ScreenshotError> {
-    let mut gray = Vec::with_capacity((image.width * image.height) as usize);
+    let w = image.width as usize;
+    let h = image.height as usize;
+    let mut gray = Vec::with_capacity(w * h);
+    let mut lo = 255u8;
+    let mut hi = 0u8;
     for chunk in image.pixels.chunks_exact(4) {
         let luma = (0.299 * f32::from(chunk[0])
             + 0.587 * f32::from(chunk[1])
             + 0.114 * f32::from(chunk[2]))
         .round()
         .clamp(0.0, 255.0) as u8;
-        gray.push(if invert { 255 - luma } else { luma });
+        let v = if invert { 255 - luma } else { luma };
+        lo = lo.min(v);
+        hi = hi.max(v);
+        gray.push(v);
+    }
+    // Gentle contrast stretch when a crop sits on low-contrast tinted UI.
+    let span = hi.saturating_sub(lo);
+    if span > 12 && span < 210 {
+        let inv = 255.0 / f32::from(span);
+        for v in &mut gray {
+            *v = (f32::from(v.saturating_sub(lo)) * inv).round().clamp(0.0, 255.0) as u8;
+        }
     }
     let mut scale: u32 = 1;
-    if image.width < 1200 {
-        scale = ((1200 + image.width - 1) / image.width.max(1)).clamp(1, 4);
+    if image.width < 1200 || image.height < 120 {
+        scale = ((1400 + image.width - 1) / image.width.max(1)).clamp(2, 4);
     }
     let max_dim_scale = MAX_FROZEN_DIMENSION / image.width.max(1);
     let max_dim_scale_y = MAX_FROZEN_DIMENSION / image.height.max(1);
@@ -383,10 +520,12 @@ pub fn ocr_upscale_gray(image: &FrozenImage, invert: bool) -> Result<FrozenImage
     let out_w = image.width.saturating_mul(scale);
     let out_h = image.height.saturating_mul(scale);
     let mut pixels = Vec::with_capacity((out_w * out_h * 4) as usize);
+    let inv_scale = 1.0 / scale as f32;
     for y in 0..out_h {
-        let sy = (y / scale) as usize * image.width as usize;
+        let sy = (y as f32 + 0.5) * inv_scale - 0.5;
         for x in 0..out_w {
-            let value = gray[sy + (x / scale) as usize];
+            let sx = (x as f32 + 0.5) * inv_scale - 0.5;
+            let value = ocr_sample_bilinear(&gray, w, h, sx, sy);
             pixels.extend_from_slice(&[value, value, value, 255]);
         }
     }
@@ -394,14 +533,33 @@ pub fn ocr_upscale_gray(image: &FrozenImage, invert: bool) -> Result<FrozenImage
 }
 
 pub fn tesseract_words(path: &Path, lang: &str) -> Result<Vec<OcrWord>, (OcrStatus, String)> {
-    let output = Command::new("tesseract")
-        .arg(path)
-        .arg("stdout")
+    tesseract_words_opts(path, lang, None, 6)
+}
+
+pub fn tesseract_words_opts(
+    path: &Path,
+    lang: &str,
+    tessdata_dir: Option<&Path>,
+    psm: u8,
+) -> Result<Vec<OcrWord>, (OcrStatus, String)> {
+    let mut cmd = Command::new("tesseract");
+    cmd.arg(path).arg("stdout");
+    if let Some(dir) = tessdata_dir {
+        cmd.arg("--tessdata-dir").arg(dir);
+    }
+    let psm_s = psm.to_string();
+    let output = cmd
+        .env("OMP_THREAD_LIMIT", "1")
         .arg("-l")
         .arg(lang)
         .arg("--dpi")
         .arg("300")
-        .arg("tsv")
+        .arg("--oem")
+        .arg("1")
+        .arg("--psm")
+        .arg(&psm_s)
+        .arg("-c")
+        .arg("tessedit_create_tsv=1")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -531,30 +689,67 @@ pub fn extract_text(image: &FrozenImage, lang: &str) -> OcrResult {
             codes: Vec::new(),
         };
     }
+    let (tess_dir, resolved_lang) = resolve_ocr_lang(lang);
     let mut best: Option<Vec<OcrWord>> = None;
     let mut best_score = f32::NEG_INFINITY;
     let mut errors: Vec<String> = Vec::new();
-    for result in [
-        tesseract_words(&grey_path, lang),
-        tesseract_words(&inverted_path, lang),
-    ] {
-        match result {
-            Ok(words) => {
-                let score = ocr_words_score(&words);
-                if best.is_none() || score > best_score {
-                    best_score = score;
-                    best = Some(words);
+    let run_pass = |path: &Path, active_lang: &str, psm: u8| {
+        tesseract_words_opts(path, active_lang, tess_dir.as_deref(), psm)
+    };
+    for psm in [6u8, 11u8] {
+        for path in [&grey_path, &inverted_path] {
+            match run_pass(path, &resolved_lang, psm) {
+                Ok(words) => {
+                    let score = ocr_words_score(&words);
+                    if best.is_none() || score > best_score {
+                        best_score = score;
+                        best = Some(words);
+                    }
+                }
+                Err((OcrStatus::NoTool, _)) => {
+                    return OcrResult {
+                        status: OcrStatus::NoTool,
+                        text: String::new(),
+                        codes: Vec::new(),
+                    };
+                }
+                Err((_, message)) => errors.push(message),
+            }
+        }
+        // Short-circuit sparse pass if uniform block already read confidently.
+        if psm == 6 && best.as_ref().is_some_and(|w| !w.is_empty() && best_score >= 220.0) {
+            break;
+        }
+    }
+    // If default multi-script pass missed non-Latin/CJK/RTL text, retry with
+    // extra installed script packs (Japanese, Korean, Chinese, Arabic, Hindi).
+    if best.as_ref().is_none_or(|w| w.is_empty() || best_score < 90.0) {
+        if let Some(dir) = tess_dir.as_deref() {
+            let avail = langs_in_dir(dir);
+            let extra: Vec<String> = ["chi_sim", "chi_tra", "jpn", "kor", "ara", "heb", "hin", "tha", "ell"]
+                .iter()
+                .filter(|code| {
+                    avail.iter().any(|a| a == *code)
+                        && !resolved_lang.split('+').any(|used| used == **code)
+                })
+                .map(|c| (*c).to_owned())
+                .collect();
+            for chunk in extra.chunks(3) {
+                let spec = chunk.join("+");
+                for path in [&grey_path, &inverted_path] {
+                    match run_pass(path, &spec, 6) {
+                        Ok(words) => {
+                            let score = ocr_words_score(&words);
+                            if best.is_none() || score > best_score {
+                                best_score = score;
+                                best = Some(words);
+                            }
+                        }
+                        Err((OcrStatus::NoTool, _)) => break,
+                        Err((_, message)) => errors.push(message),
+                    }
                 }
             }
-            Err((OcrStatus::NoTool, message)) => {
-                let _ = message;
-                return OcrResult {
-                    status: OcrStatus::NoTool,
-                    text: String::new(),
-                    codes: Vec::new(),
-                };
-            }
-            Err((_, message)) => errors.push(message),
         }
     }
     let codes = ocr_barcodes(&shot_path);
@@ -609,9 +804,18 @@ pub fn read_selection_text(image: &FrozenImage, state: &OverlayState, lang: &str
     }
 }
 
-/// Installed tesseract language codes, or an empty vector when tesseract is
-/// unavailable.
+/// Installed tesseract language codes across `~/.local/share/tessdata` and
+/// system tessdata directories, or an empty vector when none exist.
 pub fn ocr_languages() -> Vec<String> {
+    let mut all = std::collections::BTreeSet::new();
+    for dir in tessdata_dirs() {
+        for lang in langs_in_dir(&dir) {
+            all.insert(lang);
+        }
+    }
+    if !all.is_empty() {
+        return all.into_iter().collect();
+    }
     let Ok(output) = Command::new("tesseract")
         .arg("--list-langs")
         .stdin(Stdio::null())
