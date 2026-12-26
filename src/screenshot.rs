@@ -50,7 +50,7 @@ pub use selection::*;
 
 /// Bundled font data so text annotation rasterization never depends on the
 /// host's font configuration.
-const BUNDLED_SANS_FONT: &[u8] = include_bytes!("../assets/fonts/GoogleSansFlex.ttf");
+const BUNDLED_SANS_FONT: &[u8] = include_bytes!("../assets/fonts/AlloVariable.ttf");
 const BUNDLED_UI_FONT: &[u8] = include_bytes!("../assets/fonts/Figtree.ttf");
 const MIN_ANNOTATION_AREA: f32 = 3.0;
 

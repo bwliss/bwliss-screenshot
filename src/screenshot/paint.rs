@@ -366,7 +366,7 @@ pub fn rasterize_text_masks(
     buffer.set_wrap(&mut font_system, Wrap::None);
     buffer.set_size(&mut font_system, None, None);
     let attrs = Attrs::new()
-        .family(Family::Name("Google Sans Flex"))
+        .family(Family::Name("Allo Variable"))
         .weight(Weight(weight))
         .color(CosmicColor::rgba(255, 255, 255, 255));
     buffer.set_text(&mut font_system, text, &attrs, Shaping::Advanced, None);
