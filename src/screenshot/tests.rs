@@ -687,9 +687,10 @@ fn hint_sits_opposite_the_pill_and_clear_of_the_selection() {
     let mut state = OverlayState::new("/tmp/f.png", 1920, 1080, 1920.0, 1080.0);
     state.pointer_down(600.0, 20.0);
     state.pointer_up(1000.0, 320.0);
-    state.set_toast("Saved", "check_circle", false);
+    state.mode = OverlayMode::Record;
+    state.hint_fresh = true;
     let layout = compute_layout(&state, &look);
-    assert_eq!(layout.hint_text, "Saved");
+    assert!(!layout.hint_text.is_empty());
     let hint = layout.hint_chip;
     assert_eq!(
         hint.h,
@@ -705,9 +706,10 @@ fn hint_sits_opposite_the_pill_and_clear_of_the_selection() {
     assert!(hint.y >= sel.y + sel.h - 0.01);
 
     let mut state = OverlayState::new("/tmp/f.png", 1920, 1080, 1920.0, 1080.0);
-    state.pointer_down(200.0, 700.0);
-    state.pointer_up(900.0, 1000.0);
-    state.set_toast("Saved", "check_circle", false);
+    state.pointer_down(100.0, 700.0);
+    state.pointer_up(600.0, 1000.0);
+    state.mode = OverlayMode::Record;
+    state.hint_fresh = true;
     let layout = compute_layout(&state, &look);
     assert_eq!(layout.toolbar.y, look.dp(24.0).round());
     let band = look.dp(look.dock.icon_size) + look.dp(20.0) + look.dock_bottom_margin_px();
@@ -718,10 +720,14 @@ fn hint_sits_opposite_the_pill_and_clear_of_the_selection() {
         layout.hint_chip.bottom()
     );
 
+    state.mode = OverlayMode::Screenshot;
     state.toggle_markup();
+    state.set_toast("Saved", "check_circle", false);
     assert!(state.is_marking());
     let layout = compute_layout(&state, &look);
     assert_eq!(layout.hint_text, "Saved");
+    assert_eq!(layout.hint_chip.h, look.dp(48.0).round());
+    assert!(layout.hint_chip.x > state.pointer.x);
     state.clear_toast();
     state.hint_fresh = true;
     let layout = compute_layout(&state, &look);
