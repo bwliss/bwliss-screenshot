@@ -3,10 +3,6 @@
 
 use super::*;
 
-// ---------------------------------------------------------------------------
-// Overlay state
-// ---------------------------------------------------------------------------
-
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Point {
     pub x: f32,
@@ -100,10 +96,6 @@ impl ToolbarAction {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Capture modes, modifiers, annotations and supporting data
-// ---------------------------------------------------------------------------
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum OverlayMode {
     #[default]
@@ -172,13 +164,12 @@ impl OverlayColourFormat {
     }
 }
 
-/// Modifier state forwarded from the compositor keyboard/pointer handlers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OverlayModifiers {
     pub shift: bool,
     pub alt: bool,
     pub ctrl: bool,
-    /// Space held while dragging moves the whole selection instead of growing it.
+
     pub space: bool,
 }
 
@@ -369,8 +360,6 @@ impl Default for AnnotationTool {
     }
 }
 
-/// One mark drawn on the frozen frame. Coordinates are in overlay logical
-/// pixels, exactly like `ShotMarks.qml`'s plain mark objects.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Annotation {
     pub tool: AnnotationTool,
@@ -381,7 +370,7 @@ pub struct Annotation {
     pub points: Vec<Point>,
     pub text: String,
     pub number: u32,
-    /// Alt-drawn shapes are mirrored around `start` (from-centre selection).
+
     pub centered: bool,
 }
 
@@ -448,8 +437,6 @@ impl Annotation {
         }
     }
 
-    /// The normalized rectangle for boxed marks (rect/oval/redact), applying
-    /// Alt's from-centre mirroring.
     pub fn box_rect(&self) -> Rect {
         let dx = (self.end.x - self.start.x).abs();
         let dy = (self.end.y - self.start.y).abs();

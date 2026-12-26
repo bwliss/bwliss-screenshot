@@ -1,14 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
-//! Monitor/window targeting and the interactive overlay state machine.
+//! Monitor/window targeting and the interactive overlay state.
 
 use super::*;
 
-// ---------------------------------------------------------------------------
-// Window and monitor targeting helpers
-// ---------------------------------------------------------------------------
-
-/// One display in global logical coordinates. Wayland can build this from
-/// `OutputState`, or it can be parsed from compositor JSON.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CaptureMonitor {
     pub name: String,
@@ -53,8 +47,6 @@ impl CaptureMonitor {
         }
     }
 
-    /// Converts a global logical rectangle into monitor-local logical
-    /// coordinates.
     pub fn to_local(&self, global: Rect) -> Rect {
         Rect {
             x: global.x - self.x,
@@ -78,8 +70,6 @@ impl CaptureMonitor {
     }
 }
 
-/// A targetable window in monitor-local logical pixels, ordered the way the
-/// compositor stacks it (topmost first).
 #[derive(Clone, Debug, PartialEq)]
 pub struct CaptureWindow {
     pub id: u64,
@@ -128,7 +118,6 @@ impl CaptureWindow {
         }
     }
 
-    /// Shifts a global-geometry window into a monitor's local coordinates.
     pub fn local_to(&self, monitor: &CaptureMonitor) -> Self {
         let mut window = self.clone();
         window.x -= monitor.x;
@@ -136,8 +125,6 @@ impl CaptureWindow {
         window
     }
 
-    /// Clips the window box to the display and returns `None` when nothing of
-    /// it is visible.
     pub fn visible_in(&self, monitor: &CaptureMonitor) -> Option<Self> {
         let x0 = self.x.max(monitor.x);
         let y0 = self.y.max(monitor.y);
@@ -294,9 +281,6 @@ pub fn sort_capture_windows(windows: &mut [CaptureWindow]) {
     });
 }
 
-/// Pure parser for Kit's `get all-clients` response or a Hyprland-style
-/// `{"clients":[...]}` fixture. Coordinates are monitor-local when a monitor
-/// is supplied.
 pub fn parse_capture_windows(
     json: &str,
     monitor: Option<&CaptureMonitor>,
@@ -397,8 +381,6 @@ pub fn parse_capture_monitors(json: &str) -> Result<Vec<CaptureMonitor>, Screens
     Ok(monitors)
 }
 
-/// Reads live windows from Kit's pinned IPC socket. Blocking I/O: call from a
-/// worker thread, never on the shell UI thread.
 pub fn fetch_kit_capture_windows(
     monitor: Option<&CaptureMonitor>,
 ) -> Result<Vec<CaptureWindow>, ScreenshotError> {
@@ -437,13 +419,10 @@ pub fn fetch_kit_capture_windows(
     Ok(windows)
 }
 
-/// Topmost window at a point (windows must be ordered topmost first).
 pub fn window_at_point(windows: &[CaptureWindow], x: f32, y: f32) -> Option<usize> {
     windows.iter().position(|window| window.contains(x, y))
 }
 
-/// Geometry argument for `grim -g` / `wf-recorder -g`: global position and even
-/// dimensions, matching `Capture.qml`'s `geometry()`.
 pub fn capture_geometry_arg(monitor: &CaptureMonitor, region: Rect) -> String {
     let w = ((region.w / 2.0).floor() * 2.0).max(2.0) as i32;
     let h = ((region.h / 2.0).floor() * 2.0).max(2.0) as i32;
@@ -452,8 +431,6 @@ pub fn capture_geometry_arg(monitor: &CaptureMonitor, region: Rect) -> String {
     format!("{x},{y} {w}x{h}")
 }
 
-/// Default annotation ink palette after the theme primary swatch. Matches
-/// `ShotStage.qml`'s fixed ink tail.
 pub const ANNOTATION_INK_TAIL: [[u8; 3]; 6] = [
     [0xff, 0x54, 0x49],
     [0xff, 0xb3, 0x00],
@@ -463,13 +440,8 @@ pub const ANNOTATION_INK_TAIL: [[u8; 3]; 6] = [
     [0x20, 0x21, 0x24],
 ];
 
-/// Markup-entry default tool. Deliberate Bwliss deviation from Lucidshot,
-/// whose editor opens on the arrow tool: every new markup session starts
-/// with the pen selected. Switching tools afterwards is unaffected, and
-/// re-entering markup re-applies this default.
 pub const DEFAULT_MARKUP_TOOL: AnnotationTool = AnnotationTool::Pen;
-/// Markup-entry default ink: index into `ink_palette()` picking the red
-/// swatch (`ANNOTATION_INK_TAIL[0]`, `#ff5449`) after the theme primary.
+
 pub const DEFAULT_MARKUP_INK_INDEX: usize = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -559,8 +531,6 @@ fn screenshot_emphasized_decel(t: f32) -> f32 {
     bezier((lo + hi) * 0.5, 0.7, 1.0)
 }
 
-/// Pure overlay state: viewport geometry, frozen image identity, selection
-/// drag state and the pointer. Rendering and hit-testing are derived from it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OverlayState {
     pub frozen_path: PathBuf,
@@ -591,8 +561,7 @@ pub struct OverlayState {
     pub system: bool,
     pub recording_active: bool,
     pub markup: bool,
-    /// Markup preview stage (ShotStage): the captured image sits centred
-    /// over a dimmed backdrop instead of filling the screen.
+
     pub preview: bool,
     pub tool: AnnotationTool,
     pub ink_index: usize,
@@ -606,16 +575,15 @@ pub struct OverlayState {
     pub toast_anim: f32,
     pub target_slide: f32,
     pub hint_fresh: bool,
-    /// Edge/window snapping reach in logical pixels; `0` disables snapping.
+
     pub snap_radius: f32,
-    /// Current theme primary, kept in sync by callers so annotations opened
-    /// with the first swatch match the active palette.
+
     pub primary_rgb: [u8; 3],
     anchor: Point,
     pub adjustment: Option<(Selection, Grip)>,
     last_pointer: Point,
     icon_fills: std::collections::HashMap<OverlayAction, IconFillTween>,
-    /// Animated `0.0` (bottom) -> `1.0` (top) override for the toolbar flip.
+
     pub toolbar_high_t: Option<f32>,
 }
 
@@ -742,8 +710,6 @@ impl OverlayState {
         actions
     }
 
-    /// Snaps active-state icon fills to the current state (used on creation so
-    /// only subsequent state changes morph).
     pub fn snap_icon_fills(&mut self) {
         for action in Self::stateful_icon_actions() {
             let target = if self.icon_fill_target(action).unwrap_or(false) {
@@ -755,7 +721,6 @@ impl OverlayState {
         }
     }
 
-    /// Current Material Symbols FILL value for a toolbar button icon.
     pub fn icon_fill(&self, action: OverlayAction) -> f32 {
         self.icon_fills
             .get(&action)
@@ -770,8 +735,6 @@ impl OverlayState {
             .clamp(0.0, 1.0)
     }
 
-    /// Advances active-tool icon fill tweens (emphasized decel, `look.ms(200)`).
-    /// Reduced motion snaps to the target.
     pub fn advance_icon_fills(&mut self, dt: f32, look: &LookConfig, reduced: bool) -> bool {
         let duration = if reduced {
             0.0
@@ -810,7 +773,6 @@ impl OverlayState {
         self.primary_rgb = rgb;
     }
 
-    /// Keeps annotation ink swatch 0 in sync with the active shell theme.
     pub fn sync_theme(&mut self, theme: &ThemePalette) {
         self.primary_rgb = theme.primary;
     }
@@ -893,7 +855,6 @@ impl OverlayState {
         Selection { x, y, w, h }
     }
 
-    /// Sets the selection from a window, clipped to the viewport.
     pub fn select_window_index(&mut self, index: usize) -> bool {
         let Some(window) = self.windows.get(index).cloned() else {
             return false;
@@ -996,7 +957,6 @@ impl OverlayState {
         self.set_toast(message, "warning", true);
     }
 
-    /// Refreshes the colour-picker sample from the current pointer position.
     pub fn update_sample(&mut self, image: &FrozenImage) {
         if self.mode == OverlayMode::Colour {
             self.sample_rgb = image.rgb_for_logical(
@@ -1036,7 +996,6 @@ impl OverlayState {
         String::new()
     }
 
-    /// Physical pixels per logical overlay pixel (horizontal scale).
     pub fn ratio(&self) -> f32 {
         self.image_width as f32 / self.viewport_width
     }
@@ -1053,8 +1012,6 @@ impl OverlayState {
         self.selection.x + self.selection.w
     }
 
-    /// Converts the current selection into clamped physical pixels. Returns
-    /// `None` when no real selection exists.
     pub fn selection_pixels(&self) -> Option<PixelRect> {
         if !self.has_selection() {
             return None;
@@ -1062,8 +1019,6 @@ impl OverlayState {
         Some(self.rect_to_pixels(self.selection))
     }
 
-    /// Pixels that Save/Copy/Enter capture: the selection when present,
-    /// otherwise the whole frozen frame (matching Lucidshot's Enter action).
     pub fn capture_pixels(&self) -> PixelRect {
         self.selection_pixels().unwrap_or(PixelRect {
             x: 0,
@@ -1234,7 +1189,7 @@ impl OverlayState {
                     let (mut x, w) = adjust_axis(s.x, s.w, dx, grip.0, self.viewport_width);
                     let (mut y, mut h) = adjust_axis(s.y, s.h, dy, grip.1, self.viewport_height);
                     if self.modifiers.shift && grip.0 != 0 && grip.1 != 0 {
-                        // Lock the original aspect ratio while reshaping a corner.
+
                         let aspect = if s.h > 0.0 { s.w / s.h } else { 1.0 };
                         let target_h = if aspect > 0.0 { w / aspect } else { h };
                         h = target_h.clamp(MIN_DRAG_SIZE, self.viewport_height.max(MIN_DRAG_SIZE));
@@ -1444,8 +1399,6 @@ impl OverlayState {
         self.text_input = None;
     }
 
-    /// Starts a fresh region drag. Callers should hit-test the toolbar before
-    /// forwarding pointer presses to the stage.
     pub fn pointer_down(&mut self, x: f32, y: f32) {
         self.adjustment = None;
         self.draft = None;
@@ -1472,8 +1425,6 @@ impl OverlayState {
         self.phase = OverlayPhase::Drag;
     }
 
-    /// Finishes a drag. A click or sub-4px drag clears the selection and
-    /// returns to selecting, matching Lucidshot; a real drag enters Selected.
     pub fn pointer_up(&mut self, x: f32, y: f32) {
         self.pointer_move(x, y);
         if let Some(draft) = self.draft.take() {
@@ -1509,7 +1460,7 @@ impl OverlayState {
         } else {
             self.phase = OverlayPhase::Selected;
             if self.markup {
-                // A fresh selection with markup preset starts marking up.
+
                 self.apply_markup_defaults();
             }
         }
@@ -1589,7 +1540,6 @@ impl OverlayState {
         true
     }
 
-    /// Decrements the self-timer; returns true when the countdown just finished.
     pub fn tick_countdown(&mut self) -> bool {
         let Some(remaining) = self.countdown_remaining else {
             return false;
@@ -1609,16 +1559,11 @@ impl OverlayState {
         self.timer_fired = false;
     }
 
-    /// Applies the markup-entry defaults (pen, red ink). Called when a
-    /// markup session starts, however it was entered: toggling markup on,
-    /// a selection committing while markup is preset, or the shell's
-    /// markup-preview stage. Later tool/ink choices are untouched.
     fn apply_markup_defaults(&mut self) {
         self.tool = DEFAULT_MARKUP_TOOL;
         self.ink_index = DEFAULT_MARKUP_INK_INDEX;
     }
 
-    /// Enters markup mode with the entry-default pen/red selection.
     pub fn enter_markup(&mut self) {
         self.markup = true;
         self.apply_markup_defaults();
@@ -1713,7 +1658,6 @@ impl OverlayState {
         self.hover_window = None;
     }
 
-    /// Samples the pixel under the pointer from the frozen frame.
     pub fn sample_pointer(&mut self, image: &FrozenImage, keep: bool) -> Option<ColourSample> {
         let rgb = image.rgb_for_logical(
             self.pointer.x,
@@ -1737,7 +1681,6 @@ impl OverlayState {
         Some(sample)
     }
 
-    /// Convenience colour-picker click at explicit overlay coordinates.
     pub fn pick_colour_at(
         &mut self,
         image: &FrozenImage,
@@ -1750,8 +1693,6 @@ impl OverlayState {
         self.pick_colour(image, keep)
     }
 
-    /// Colour-picker click: samples, copies the formatted value to the
-    /// clipboard and (with Shift) collects it in the palette.
     pub fn pick_colour(&mut self, image: &FrozenImage, keep: bool) -> Option<ColourSample> {
         let sample = self.sample_pointer(image, keep)?;
         let copied = copy_text_to_clipboard(&sample.value);
@@ -1803,8 +1744,6 @@ impl OverlayState {
         self.sample_rgb = None;
     }
 
-    /// Handles keyboard input with modifiers. Returns a toolbar action when the
-    /// key asks to leave the overlay (Save/Copy/Cancel).
     pub fn handle_key_with_modifiers(
         &mut self,
         key: OverlayKey,
@@ -1946,15 +1885,11 @@ impl OverlayState {
         }
     }
 
-    /// Keyboard support: Escape cancels the overlay; Enter confirms the
-    /// primary Save action (whole frame when nothing is selected).
     pub fn handle_key(&mut self, key: OverlayKey) -> Option<ToolbarAction> {
         let modifiers = self.modifiers;
         self.handle_key_with_modifiers(key, modifiers)
     }
 
-    /// Applies a secondary toolbar/panel action. Returns a primary toolbar
-    /// action when the action also confirms (FAB).
     pub fn handle_action(
         &mut self,
         action: OverlayAction,

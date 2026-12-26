@@ -3,10 +3,6 @@
 
 use super::*;
 
-// ---------------------------------------------------------------------------
-// Annotation compositing, OCR, pins, recording and capture settings
-// ---------------------------------------------------------------------------
-
 pub fn blend_coverage(
     pixels: &mut [u8],
     width: u32,
@@ -716,8 +712,6 @@ pub fn draw_annotation_on_crop(
     }
 }
 
-/// Crops the selection and composes all annotation marks (when any) into the
-/// resulting image.
 pub fn compose_annotations(
     image: &FrozenImage,
     state: &OverlayState,

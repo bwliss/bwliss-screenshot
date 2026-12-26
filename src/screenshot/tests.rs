@@ -240,7 +240,6 @@ fn fake_command_runner_drives_freeze_and_clipboard_without_spawning() {
     *fake.copy.lock().unwrap() = Some(CommandFailure("wl-copy missing".into()));
     assert!(!copy_selection(&loaded, &state, &fake, &scratch).unwrap());
 
-    // A grim failure never touches the host display and surfaces the reason.
     let failing = FakeCommands::new(fixture);
     *failing.output.lock().unwrap() = Some(CommandFailure("no output".into()));
     let err = freeze_screen(&failing, None, &dir.path.join("never.png")).unwrap_err();
@@ -290,7 +289,6 @@ fn drag_selection_clamps_normalizes_and_maps_to_physical_pixels() {
         "400 × 200"
     );
 
-    // Out-of-bounds drags clamp to the viewport.
     state.pointer_down(-50.0, -40.0);
     state.pointer_move(5000.0, 5000.0);
     assert_eq!(
@@ -313,7 +311,6 @@ fn drag_selection_clamps_normalizes_and_maps_to_physical_pixels() {
         }
     );
 
-    // A click / tiny drag clears the selection instead of committing it.
     state.pointer_down(10.0, 10.0);
     state.pointer_up(11.0, 11.0);
     assert_eq!(state.phase, OverlayPhase::Select);
@@ -416,8 +413,7 @@ fn toolbar_hits_keys_and_high_placement_follow_state() {
     }
     assert_eq!(layout.hit(toolbar.x - 5.0, toolbar.y - 310.0), None);
     assert_eq!(layout.hit(0.0, 0.0), None);
-    // Secondary controls must land inside their painted bar, not at the
-    // origin: every mode button sits within mode_bar and hits there.
+
     assert!(layout.mode_bar.w > 0.0);
     assert!(!layout.mode_buttons.is_empty());
     for button in &layout.mode_buttons {
@@ -433,14 +429,11 @@ fn toolbar_hits_keys_and_high_placement_follow_state() {
         assert_eq!(layout.hit_action(c.x, c.y), Some(button.action));
     }
 
-    // A selection low on the display lifts the toolbar to the top when
-    // there is room for it above the selection.
     state.pointer_down(40.0, 330.292);
     state.pointer_up(240.0, 420.0);
     let layout = compute_layout(&state, &look);
     assert_eq!(layout.toolbar.y, look.dp(24.0).round());
 
-    // Narrow viewports fall back to icon-only buttons.
     let narrow = OverlayState::new("/tmp/f.png", 320, 240, 320.0, 240.0);
     let layout = compute_layout(&narrow, &look);
     assert!(layout.buttons.iter().all(|button| !button.show_label));
@@ -480,7 +473,6 @@ fn shot_card_sits_bottom_right_with_working_hits_and_preview_stage_dims() {
         ShotDrawItem::Image { source, .. } if source == "/tmp/shot.png"
     )));
 
-    // Preview stage: dim strips surround the centred image without covering it.
     let mut state = OverlayState::new("/tmp/shot.png", 800, 400, 1280.0, 800.0);
     state.preview = true;
     state.markup = true;
@@ -523,11 +515,9 @@ fn shot_card_sits_bottom_right_with_working_hits_and_preview_stage_dims() {
 fn scene_has_frozen_image_crosshair_frame_and_toolbar_controls() {
     let look = LookConfig::default();
     let theme = ThemePalette::default();
-    // A realistic desktop width: the single pill keeps its labels here
-    // (at 800px it shrinks to icon-only, covered by the geometry tests).
+
     let mut state = OverlayState::new("/run/lucid/freeze.png", 1600, 900, 1280.0, 720.0);
 
-    // Select phase: pointer draws primary crosshair guides.
     state.pointer_move(123.4, 56.7);
     let scene = build_overlay_scene(&state, &theme, &look);
     assert_eq!(scene.clear[3], 1.0);
@@ -558,7 +548,6 @@ fn scene_has_frozen_image_crosshair_frame_and_toolbar_controls() {
             if *x == 0.0 && *y == 56.7f32.round() && *w == 1280.0 && *h == 1.0 && *fill == guide_color
     )));
 
-    // Selected phase: crosshair is gone, frame + brackets + controls appear.
     state.pointer_down(100.0, 80.0);
     state.pointer_up(300.0, 200.0);
     let scene = build_overlay_scene(&state, &theme, &look);
@@ -658,7 +647,7 @@ fn assert_pill_contains_its_controls(state: &OverlayState, look: &LookConfig) {
 #[test]
 fn unified_pill_never_overlaps_its_rows_at_any_scale() {
     let look = LookConfig::default();
-    // Wide select, selected and marking-up stages share one pill.
+
     let mut wide = OverlayState::new("/tmp/f.png", 1920, 1080, 1920.0, 1080.0);
     assert_pill_contains_its_controls(&wide, &look);
     wide.pointer_down(200.0, 200.0);
@@ -667,18 +656,17 @@ fn unified_pill_never_overlaps_its_rows_at_any_scale() {
     wide.toggle_markup();
     assert!(wide.is_marking());
     assert_pill_contains_its_controls(&wide, &look);
-    // Small laptop width: labels drop, geometry still holds.
+
     let mut small = OverlayState::new("/tmp/f.png", 1600, 900, 800.0, 450.0);
     small.pointer_down(100.0, 80.0);
     small.pointer_up(400.0, 300.0);
     assert_pill_contains_its_controls(&small, &look);
     small.toggle_markup();
     assert_pill_contains_its_controls(&small, &look);
-    // Tiny width: everything shrinks/drops to fit the viewport.
+
     let tiny = OverlayState::new("/tmp/f.png", 320, 240, 320.0, 240.0);
     assert_pill_contains_its_controls(&tiny, &look);
 
-    // Low pill rests above the dock band: bottom = vh - dockBand - 40dp.
     let band = look.dp(look.dock.icon_size) + look.dp(20.0) + look.dock_bottom_margin_px();
     let layout = compute_layout(
         &OverlayState::new("/tmp/f.png", 1920, 1080, 1920.0, 1080.0),
@@ -695,8 +683,7 @@ fn unified_pill_never_overlaps_its_rows_at_any_scale() {
 #[test]
 fn hint_sits_opposite_the_pill_and_clear_of_the_selection() {
     let look = LookConfig::default();
-    // Toast over a selection whose top the top-edge hint would cover:
-    // it must move below the selection instead of sitting on it.
+
     let mut state = OverlayState::new("/tmp/f.png", 1920, 1080, 1920.0, 1080.0);
     state.pointer_down(600.0, 20.0);
     state.pointer_up(1000.0, 320.0);
@@ -717,7 +704,6 @@ fn hint_sits_opposite_the_pill_and_clear_of_the_selection() {
     assert!(!overlaps_sel, "hint {hint:?} covers selection {sel:?}");
     assert!(hint.y >= sel.y + sel.h - 0.01);
 
-    // Pill lifted high: the hint mirrors to the bottom dock clearance.
     let mut state = OverlayState::new("/tmp/f.png", 1920, 1080, 1920.0, 1080.0);
     state.pointer_down(200.0, 700.0);
     state.pointer_up(900.0, 1000.0);
@@ -732,7 +718,6 @@ fn hint_sits_opposite_the_pill_and_clear_of_the_selection() {
         layout.hint_chip.bottom()
     );
 
-    // No hint while marking up (Lucid), toast still shows there.
     state.toggle_markup();
     assert!(state.is_marking());
     let layout = compute_layout(&state, &look);
@@ -794,14 +779,12 @@ fn hover_and_press_tint_toolbar_controls() {
 #[test]
 fn markup_entry_defaults_to_red_pen() {
     let look = LookConfig::default();
-    // Persisted/fresh defaults are the pen in red.
+
     let settings = CaptureSettings::default();
     assert_eq!(settings.tool, AnnotationToolSetting::Pen);
     assert_eq!(settings.ink, DEFAULT_MARKUP_INK_INDEX);
     assert_eq!(ANNOTATION_INK_TAIL[0], [0xff, 0x54, 0x49]);
 
-    // Toggle entry (pick flow), starting from a different tool/ink choice:
-    // entering markup re-defaults to pen/red.
     let mut state = OverlayState::new("/tmp/f.png", 800, 400, 800.0, 400.0);
     state.tool = AnnotationTool::Rect;
     state.ink_index = 4;
@@ -812,7 +795,6 @@ fn markup_entry_defaults_to_red_pen() {
     assert_eq!(state.ink_index, DEFAULT_MARKUP_INK_INDEX);
     assert_eq!(state.current_ink_rgb(), [0xff, 0x54, 0x49]);
 
-    // The first stroke drawn is a red pen stroke.
     state.stage_press(100.0, 100.0, &look);
     state.pointer_move(150.0, 120.0);
     state.pointer_up(150.0, 120.0);
@@ -820,14 +802,11 @@ fn markup_entry_defaults_to_red_pen() {
     assert_eq!(state.annotations[0].tool, AnnotationTool::Pen);
     assert_eq!(state.annotations[0].color, [0xff, 0x54, 0x49]);
 
-    // Switching tool/ink after entry still works and sticks for new strokes.
     state.select_tool(AnnotationTool::Arrow);
     state.select_ink(3);
     assert_eq!(state.tool, AnnotationTool::Arrow);
     assert_eq!(state.current_ink_rgb(), state.ink_palette()[3]);
 
-    // Drag entry with markup preset (settings flow): committing the
-    // selection starts marking up on pen/red again.
     state.leave_markup();
     state.markup = true;
     state.tool = AnnotationTool::Oval;
@@ -838,7 +817,6 @@ fn markup_entry_defaults_to_red_pen() {
     assert_eq!(state.tool, AnnotationTool::Pen);
     assert_eq!(state.current_ink_rgb(), [0xff, 0x54, 0x49]);
 
-    // Whole-screen entry with markup preset.
     let mut whole = OverlayState::new("/tmp/f.png", 800, 400, 800.0, 400.0);
     whole.markup = true;
     whole.tool = AnnotationTool::Rect;
@@ -848,7 +826,6 @@ fn markup_entry_defaults_to_red_pen() {
     assert_eq!(whole.tool, AnnotationTool::Pen);
     assert_eq!(whole.ink_index, DEFAULT_MARKUP_INK_INDEX);
 
-    // Preview-style entry (the shell's markup preview stage).
     let mut preview = OverlayState::new("/tmp/f.png", 800, 400, 800.0, 400.0);
     preview.tool = AnnotationTool::Text;
     preview.ink_index = 2;

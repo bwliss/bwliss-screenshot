@@ -24,7 +24,6 @@ use bwliss_core::kit::Kit;
 use configure_system::look::LookConfig;
 use glint::theme::ThemePalette;
 
-// Submodules split out of the original monolithic capture module.
 mod capture;
 mod layout;
 mod ocr_pins;
@@ -48,23 +47,20 @@ pub use recording::*;
 #[allow(unused_imports)]
 pub use selection::*;
 
-/// Bundled font data so text annotation rasterization never depends on the
-/// host's font configuration.
 const BUNDLED_SANS_FONT: &[u8] = include_bytes!("../assets/fonts/AlloVariable.ttf");
 const BUNDLED_UI_FONT: &[u8] = include_bytes!("../assets/fonts/Figtree.ttf");
 const MIN_ANNOTATION_AREA: f32 = 3.0;
 
-/// Directory beneath `$HOME` where saved captures go.
 pub const SCREENSHOTS_DIR_NAME: &str = "Pictures/Screenshots";
-/// File name prefix used by Lucidshot (`screenshot_<timestamp>.png`).
+
 pub const SCREENSHOT_PREFIX: &str = "screenshot_";
-/// Largest accepted width or height of a decoded frozen frame.
+
 pub const MAX_FROZEN_DIMENSION: u32 = 16_384;
-/// Largest accepted decoded pixel count (64M pixels -> 256 MiB RGBA8).
+
 pub const MAX_FROZEN_PIXELS: u64 = 64 * 1024 * 1024;
-/// Minimum drag size before the selection is committed on release.
+
 pub const MIN_DRAG_SIZE: f32 = 4.0;
-/// Minimum selection size considered real (`has_selection`).
+
 pub const MIN_SELECTION_SIZE: f32 = 2.0;
 const MAX_UNIQUE_NAMES: u32 = 10_000;
 const LINE_HEIGHT_FACTOR: f32 = 1.32;
@@ -151,16 +147,6 @@ fn text_width(text: &str, size: f32) -> f32 {
     text.chars().count() as f32 * size * 0.58
 }
 
-/// Line-box top for text optically centred on `center_y`. Callers use the
-/// renderer's line-box convention (cosmic-text centres the font's
-/// ascent+descent in the 1.32em line height, so the baseline sits at
-/// line_top + ((1.32 − (ascent+descent))/2 + ascent)·size). Measured on the
-/// bundled faces that puts the cap-height centre 0.642em (Google Sans
-/// Flex/Code: ascent .966, descent −.286, capH .716) to 0.660em (Figtree:
-/// .950/−.250/.700) below the line top — i.e. within 0.02em of the line-box
-/// centre this returns, sub-pixel at UI text sizes. Material Symbols items
-/// follow the same convention via their em-in-line-box inset at the
-/// translation layer (screenshot_view), not here.
 fn text_vcenter(center_y: f32, size: f32) -> f32 {
     center_y - size * LINE_HEIGHT_FACTOR * 0.5
 }
@@ -188,16 +174,13 @@ fn push_rect(
 fn luma_rgb(rgb: [u8; 3]) -> f32 {
     (0.2126 * f32::from(rgb[0]) + 0.7152 * f32::from(rgb[1]) + 0.0722 * f32::from(rgb[2])) / 255.0
 }
-// ---------------------------------------------------------------------------
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RecorderPending {
     Pause,
     Stop,
 }
 
-/// Spawns and tracks one `wf-recorder` process. Nothing is spawned until
-/// [`RecordingController::start`] (or [`RecordingController::resume`]) is
-/// explicitly called; `Drop` interrupts and reaps any child left running.
 pub struct RecordingController {
     pub state: RecorderState,
     pub options: RecordingOptions,
@@ -216,9 +199,6 @@ pub struct RecordingController {
     monitor_origin: (f32, f32),
     device: Option<String>,
 }
-// ---------------------------------------------------------------------------
-// Capture settings data/schema helpers (CapturePage.qml parity)
-// ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -265,7 +245,7 @@ pub struct CaptureSettings {
     pub record_countdown: u32,
     pub record_fps: u32,
     pub record_encoder: RecordingEncoder,
-    // overlay options remembered between opens (ShotOverlay.qml opts)
+
     pub markup: bool,
     pub target: OverlayTargetSetting,
     pub format: OverlayColourFormat,
@@ -302,7 +282,6 @@ impl From<OverlayTarget> for OverlayTargetSetting {
     }
 }
 
-/// Serde-capable mirror of the annotation tool names stored in options.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AnnotationToolSetting {
@@ -385,10 +364,6 @@ impl Default for CaptureSettings {
     }
 }
 
-/// Reads a persisted preference number as `u32` across its spellings:
-/// JSON integer, integer-valued float (`3.0`, as Bwliss's number
-/// controls save) and numeric string. Fractional values round;
-/// negatives, non-finite values and other types read as `None`.
 fn json_u32(value: &serde_json::Value) -> Option<u32> {
     let number = value.as_f64().or_else(|| {
         value
@@ -419,10 +394,7 @@ impl CaptureSettings {
                 .and_then(serde_json::Value::as_bool)
                 .unwrap_or(fallback)
         };
-        // Lucid persists these as JSON integers, but values saved by
-        // Bwliss's own number controls arrive as floats (`3.0`), and a
-        // numeric string is one more spelling to survive. `as_u64`
-        // alone drops every float, silently falling back to defaults.
+
         let read_u32 =
             |key: &str, fallback: u32| value.get(key).and_then(json_u32).unwrap_or(fallback);
         let read_str = |key: &str, fallback: &str| {
@@ -453,8 +425,7 @@ impl CaptureSettings {
             "hardware" => RecordingEncoder::Hardware,
             "software" => RecordingEncoder::Software,
             _ if value.get("recordEncoder").is_none() => {
-                // Pre-parity spelling: the old page offered VA-API or
-                // software only.
+
                 match read_str("captureEncoder", "").as_str() {
                     "vaapi" | "hardware" => RecordingEncoder::Hardware,
                     "software" => RecordingEncoder::Software,
@@ -482,8 +453,7 @@ impl CaptureSettings {
             };
         }
         if !matches!(self.record_fps, 0 | 30 | 60) {
-            // Values saved by the pre-parity slider (24..120) snap to the
-            // nearest offered rate instead of dropping to adaptive.
+
             self.record_fps = [0, 30, 60]
                 .into_iter()
                 .min_by_key(|step| (*step as i64 - self.record_fps as i64).abs())
@@ -511,8 +481,6 @@ impl CaptureSettings {
         serde_json::to_string(self).unwrap_or_else(|_| "{}".to_owned())
     }
 
-    /// Resolves the screenshot folder (`shotFolder` with `~`, falling back to
-    /// `$HOME/Pictures/Screenshots`).
     pub fn shot_folder_for(&self, home: &Path) -> PathBuf {
         expand_home_path(&self.shot_folder, home).unwrap_or_else(|| {
             screenshots_dir_under(home).unwrap_or_else(|_| home.join(SCREENSHOTS_DIR_NAME))
@@ -583,8 +551,6 @@ fn expand_home_path(value: &str, home: &Path) -> Option<PathBuf> {
     path.is_absolute().then_some(path)
 }
 
-/// Schema descriptors for a Capture settings page (Screenshots / Recording /
-/// Pins sections of `CapturePage.qml`), consumed by Configure System.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CaptureSettingDescriptor {
     pub section: &'static str,
@@ -780,8 +746,6 @@ impl OverlayState {
         settings.apply_to_state(self);
     }
 
-    /// Creates a pin descriptor for the current capture selection (or whole
-    /// display), using display-local logical coordinates.
     pub fn pin_from_capture(
         &self,
         file: impl Into<PathBuf>,
@@ -815,10 +779,6 @@ impl OverlayState {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Capture operations tying state + frozen frame + commands together
-// ---------------------------------------------------------------------------
-
 pub fn crop_selection(
     image: &FrozenImage,
     state: &OverlayState,
@@ -836,13 +796,11 @@ pub fn save_selection(
     save_png(screenshots_dir, unix_secs, &cropped)
 }
 
-/// Saves an already-cropped image into `$HOME/Pictures/Screenshots`.
 pub fn save_image_to_home(image: &FrozenImage, unix_secs: i64) -> Result<PathBuf, ScreenshotError> {
     let dir = screenshots_dir_from_env()?;
     save_png(&dir, unix_secs, image)
 }
 
-/// Saves into `$HOME/Pictures/Screenshots` using the environment's home.
 pub fn save_selection_to_home(
     image: &FrozenImage,
     state: &OverlayState,
@@ -852,9 +810,6 @@ pub fn save_selection_to_home(
     save_selection(image, state, &dir, unix_secs)
 }
 
-/// Encodes the selection to `scratch_png` and offers it to `wl-copy`.
-/// Returns `Ok(copied)` where `copied` is false when wl-copy is missing or
-/// fails (clipboard support is optional).
 pub fn copy_selection<C: CommandRunner + ?Sized>(
     image: &FrozenImage,
     state: &OverlayState,
@@ -865,10 +820,6 @@ pub fn copy_selection<C: CommandRunner + ?Sized>(
     cropped.write_png(scratch_png)?;
     Ok(commands.copy_png(scratch_png).is_ok())
 }
-
-// ---------------------------------------------------------------------------
-// Shot card (Lucidshot capture notification, bottom-right stack)
-// ---------------------------------------------------------------------------
 
 fn shot_line_height(size: f32) -> f32 {
     size * LINE_HEIGHT_FACTOR
@@ -946,8 +897,6 @@ fn shot_card_size_text(bytes: u64) -> String {
     }
 }
 
-/// Builds Lucid's capture card: thumbnail, title/meta, life-ring close
-/// button and the action row (Mark up style primary button + icon buttons).
 #[allow(clippy::too_many_arguments)]
 pub fn build_shot_card_ui(
     entry: &ShotCardEntry,
@@ -1069,7 +1018,7 @@ pub fn build_shot_card_ui(
     let on_surface = rgba(theme.on_surface, 1.0);
     let on_surface_variant = rgba(theme.on_surface_variant, 1.0);
     let mut items: Vec<ShotDrawItem> = Vec::new();
-    // Shadow + face.
+
     push_rect(
         &mut items,
         card.x,
@@ -1088,7 +1037,7 @@ pub fn build_shot_card_ui(
         fill: rgba(theme.surface_container, look.glass_alpha.clamp(0.86, 0.94)),
         border: Some((1.0, with_alpha(on_surface, 0.08))),
     });
-    // Thumbnail.
+
     push_rect(
         &mut items,
         thumb.x,
@@ -1108,7 +1057,6 @@ pub fn build_shot_card_ui(
         radius: thumb_radius,
     });
 
-    // Title + meta.
     let title_size = look.fs(13.0).max(10.5);
     let meta_size = look.fs(11.0).max(9.0);
     let title = if armed_delete {
@@ -1167,7 +1115,6 @@ pub fn build_shot_card_ui(
         anchor: ShotTextAnchor::Start,
     });
 
-    // Life ring around the close button.
     {
         let progress = life.clamp(0.0, 1.0);
         if progress > 0.001 {
@@ -1192,7 +1139,7 @@ pub fn build_shot_card_ui(
             });
         }
     }
-    // Close icon.
+
     {
         let icon_size = look.dp(18.0).max(12.0);
         items.push(ShotDrawItem::Icon {
@@ -1206,7 +1153,6 @@ pub fn build_shot_card_ui(
         });
     }
 
-    // Action row.
     for (hit, rect) in &buttons {
         let is_pressed = pressed == Some(*hit);
         let is_hover = hover == Some(*hit);

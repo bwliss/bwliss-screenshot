@@ -1,7 +1,5 @@
 use super::*;
 
-/// Builds the complete overlay scene: frozen frame, shade outside the
-/// selection, crosshair guides, selection frame/brackets and the toolbar.
 pub fn build_overlay_scene(
     state: &OverlayState,
     theme: &ThemePalette,
@@ -10,8 +8,6 @@ pub fn build_overlay_scene(
     build_overlay_scene_inner(state, None, theme, look, None, None)
 }
 
-/// Builds the overlay scene with live frozen-frame sampling for the loupe
-/// magnification cells and colour readout.
 pub fn build_overlay_scene_with_image(
     state: &OverlayState,
     image: &FrozenImage,
@@ -21,8 +17,6 @@ pub fn build_overlay_scene_with_image(
     build_overlay_scene_inner(state, Some(image), theme, look, None, None)
 }
 
-/// Builds the overlay scene with the shell's hover/press hits applied as
-/// Material state-layer tints on the toolbar controls (Lucid's StateLayer).
 pub fn build_overlay_scene_with_image_and_hover(
     state: &OverlayState,
     image: &FrozenImage,
@@ -68,8 +62,6 @@ pub fn build_overlay_scene_inner(
     let shadow_alpha = if is_light { 0.18 } else { 0.4 };
     let text_color = on_surface;
 
-    // 1. Frozen frame fills the overlay stage — or, in the markup preview,
-    // the capture sits centred over a dimmed backdrop (Lucid ShotStage).
     let sel = state.selection;
     if state.preview && sel.w > 0.0 && sel.h > 0.0 {
         let preview_scrim = [0.0, 0.0, 0.0, if is_light { 0.45 } else { 0.62 }];
@@ -136,9 +128,6 @@ pub fn build_overlay_scene_inner(
         });
     }
 
-    // 2. Shade outside the selection (or the whole screen before one exists).
-    // In colour mode no shade is shown; in window targeting the window under
-    // the pointer is cut out. The preview stage already dims everything.
     let sel = state.selection;
     let shade_rect = if state.preview || state.mode == OverlayMode::Colour {
         None
@@ -154,9 +143,7 @@ pub fn build_overlay_scene_inner(
     } else {
         None
     };
-    // The markup preview already scrims only outside the capture (step
-    // 1); drawing the full-screen shade here too dimmed the very image
-    // being marked up.
+
     if !state.preview && state.mode != OverlayMode::Colour {
         if let Some(hole) = shade_rect {
             let right = hole.x + hole.w;
@@ -186,7 +173,6 @@ pub fn build_overlay_scene_inner(
         }
     }
 
-    // Hovered window preview outline.
     if state.phase == OverlayPhase::Select && state.mode != OverlayMode::Colour {
         if let Some(window) = state.hovered_window() {
             let rect = window.rect();
@@ -242,7 +228,6 @@ pub fn build_overlay_scene_inner(
         }
     }
 
-    // 3. Crosshair guides through the pointer before a drag starts.
     if state.phase == OverlayPhase::Select
         && state.pointer_in
         && state.mode != OverlayMode::Colour
@@ -269,7 +254,6 @@ pub fn build_overlay_scene_inner(
         );
     }
 
-    // 4. Selection frame: outside outline plus viewfinder corner brackets.
     let frame_ink = if state.mode == OverlayMode::Record {
         rgba(theme.error, 1.0)
     } else {
@@ -342,7 +326,6 @@ pub fn build_overlay_scene_inner(
         }
     }
 
-    // Selection dimension/caption chips hanging off the frame (ShotFrame).
     if let Some(chip) = layout.frame_chip {
         push_rect(
             &mut items,
@@ -397,8 +380,6 @@ pub fn build_overlay_scene_inner(
         });
     }
 
-    // 4b. Annotation marks and the in-progress draft (clipped visually by
-    // lying above the selection frame; final export clips exactly).
     if state.has_selection()
         && (!state.annotations.is_empty()
             || state.draft.is_some()
@@ -459,7 +440,6 @@ pub fn build_overlay_scene_inner(
         );
     }
 
-    // 5. Floating Material 3 expressive toolbar with dimensions + actions.
     let bar = layout.toolbar;
     push_rect(
         &mut items,
@@ -480,7 +460,6 @@ pub fn build_overlay_scene_inner(
         rgba(theme.surface_container, 1.0),
     );
 
-    // Selection dimensions chip (strong primary container like ShotChip).
     let chip = layout.size_chip;
     if chip.w > 0.0 && chip.h > 0.0 {
         push_rect(
@@ -583,9 +562,6 @@ pub fn build_overlay_scene_inner(
         }
     }
 
-    // 6. Mode/editor buttons live inside the one pill drawn above (no
-    // second bar background); the style and palette sheets are separate
-    // floating panels of their own, as in Lucid.
     let editing = state.is_marking();
     if !editing && !layout.mode_buttons.is_empty() {
         push_extra_buttons(
@@ -639,7 +615,6 @@ pub fn build_overlay_scene_inner(
         );
     }
 
-    // 7. Hint / toast chip.
     if layout.hint_chip.w > 0.0 {
         let chip = layout.hint_chip;
         let is_toast = layout.hint_is_toast;
@@ -741,7 +716,6 @@ pub fn build_overlay_scene_inner(
         });
     }
 
-    // 8. Self-timer countdown badge.
     if let Some(badge) = layout.countdown_badge {
         push_rect(
             &mut items,
@@ -799,7 +773,6 @@ pub fn build_overlay_scene_inner(
         }
     }
 
-    // 9. Precision loupe / colour picker lens.
     if let Some(loupe) = &layout.loupe {
         let lens = loupe.lens;
         let radius = look.rad(28.0).max(8.0);
@@ -991,8 +964,6 @@ pub fn selection_clip(state: &OverlayState) -> Selection {
     state.selection
 }
 
-/// Draws extra buttons with no bar background of their own: the mode and
-/// editor rows share the single toolbar pill's background.
 pub fn push_extra_buttons(
     items: &mut Vec<ShotDrawItem>,
     buttons: &[OverlayExtraButton],
@@ -1002,7 +973,7 @@ pub fn push_extra_buttons(
     hover: Option<OverlayHit>,
     pressed: Option<OverlayHit>,
 ) {
-    // Draw a single sliding active pill interpolating between Region and Window.
+
     let region_btn = buttons
         .iter()
         .find(|b| b.action == OverlayAction::Target(OverlayTarget::Region));
@@ -1099,7 +1070,6 @@ pub fn draw_extra_button(
     let icon_size = look.dp(24.0).max(16.0);
     let text_size = look.fs(13.0).max(9.0);
 
-    // Colour and size swatches / palette chips are drawn without fills.
     match button.action {
         OverlayAction::SelectInk(index) => {
             let palette = state.ink_palette();
@@ -1301,7 +1271,6 @@ pub fn draw_extra_button(
         );
     }
 
-    // Palette / style dot inside the colour-and-size button.
     if matches!(button.action, OverlayAction::ToggleStyles) {
         let center = rect.center();
         let diameter = look.dp(22.0).max(14.0);

@@ -3,9 +3,6 @@
 
 use super::*;
 
-// Screen recording controller, HUD and recording pill indicator
-// ---------------------------------------------------------------------------
-
 pub const RECORDING_PREFIX: &str = "recording_";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,7 +81,6 @@ impl Default for RecordingOptions {
     }
 }
 
-/// Formats recording duration as `m:ss` or `h:mm:ss`.
 pub fn recording_clock(seconds: u64) -> String {
     let hours = seconds / 3600;
     let minutes = (seconds % 3600) / 60;
@@ -113,7 +109,6 @@ pub fn recording_geometry_arg(monitor_origin: (f32, f32), region: Rect) -> Strin
     format!("{x},{y} {w}x{h}")
 }
 
-/// Builds `wf-recorder` argv directly (no shell), matching `Capture.qml`.
 pub fn recording_args(
     target: &Path,
     options: &RecordingOptions,
@@ -251,7 +246,6 @@ impl RecordingController {
         }
     }
 
-    /// Decrements the countdown; returns true when it reaches zero.
     pub fn tick_countdown(&mut self) -> bool {
         if self.state != RecorderState::Countdown {
             return false;
@@ -308,8 +302,6 @@ impl RecordingController {
         Ok(())
     }
 
-    /// Starts recording into `folder`, spawning `wf-recorder`. Only call this
-    /// when the user explicitly chose to record.
     pub fn start(
         &mut self,
         folder: &Path,
@@ -357,8 +349,6 @@ impl RecordingController {
         }
     }
 
-    /// Arms and starts a recording in one explicit call (skipping the
-    /// countdown). Nothing runs until this or [`Self::start`] is called.
     pub fn start_now(
         &mut self,
         mut options: RecordingOptions,
@@ -466,8 +456,6 @@ impl RecordingController {
         }
     }
 
-    /// Polls the child process; finishes pause/stop transitions and joins
-    /// multi-part recordings. Returns true when state changed.
     pub fn poll(&mut self) -> bool {
         let Some(child) = self.child.as_mut() else {
             return false;
@@ -600,8 +588,6 @@ impl RecordingController {
         self.last_error.take()
     }
 
-    /// JSON status matching `recorder status` in `Capture.qml`, for IPC/bar
-    /// consumers.
     pub fn status_json(&self) -> String {
         serde_json::json!({
             "state": self.state.label(),
@@ -650,7 +636,6 @@ impl Drop for RecordingController {
     }
 }
 
-/// Pure options derived from an overlay state, matching `Stage.record`.
 pub fn recording_options_from_state(
     state: &OverlayState,
     output: Option<String>,
@@ -952,7 +937,6 @@ pub fn compute_recording_hud_layout(
     }
 }
 
-/// Scene of the recording HUD (countdown, region outline and control pill).
 pub struct RecordingHudScene {
     pub items: Vec<ShotDrawItem>,
     pub layout: RecordingHudLayout,
@@ -1203,7 +1187,6 @@ pub fn recording_indicator_label(controller: &RecordingController) -> Option<Str
     }
 }
 
-/// Width of the compact recording pill indicator used by the bar/status area.
 pub fn recording_indicator_width(controller: &RecordingController, look: &LookConfig) -> f32 {
     let Some(label) = recording_indicator_label(controller) else {
         return 0.0;
@@ -1215,7 +1198,6 @@ pub fn recording_indicator_width(controller: &RecordingController, look: &LookCo
     (pad * 2.0 + dot + look.dp(8.0) + text_width(&label, text_size)).max(h)
 }
 
-/// Applies a HUD control click to the recorder controller.
 pub fn apply_recording_action(
     controller: &mut RecordingController,
     action: RecordingAction,
@@ -1247,7 +1229,6 @@ pub fn apply_recording_action(
     }
 }
 
-/// Compact recording pill (dot + elapsed clock) for the bar/privacy pill.
 pub fn build_recording_indicator_scene(
     controller: &RecordingController,
     theme: &ThemePalette,

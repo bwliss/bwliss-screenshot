@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-//! Standalone Bwliss Screenshot CLI: freeze a Wayland output with grim, crop
-//! or inspect frozen frames, and save PNGs with collision-safe naming.
+//! Standalone Bwliss Screenshot CLI: freeze a Wayland output with.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;

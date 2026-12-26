@@ -3,11 +3,6 @@
 
 use super::*;
 
-// ---------------------------------------------------------------------------
-// OCR text extraction (tesseract), clipboard text and capture pins
-// ---------------------------------------------------------------------------
-
-/// Result status of an OCR pass, mirroring `ShotEngine`/`ocr.py`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OcrStatus {
     Ok,
@@ -73,7 +68,6 @@ pub struct OcrWord {
     pub text: String,
 }
 
-/// Parses tesseract's TSV output into word boxes.
 pub fn parse_tesseract_tsv(tsv: &str) -> Vec<OcrWord> {
     let mut words = Vec::new();
     for row in tsv.lines().skip(1) {
@@ -146,9 +140,6 @@ pub fn ocr_joined_text(text: &str, more: &str) -> String {
     format!("{text} {more}")
 }
 
-/// Joins tesseract's per-line words back into paragraphs, undoing screen line
-/// wraps while keeping intentional breaks and list items (the pure core of
-/// `ocr.py`'s `reflow`).
 pub fn reflow_ocr_words(words: &[OcrWord]) -> String {
     if words.is_empty() {
         return String::new();
@@ -216,7 +207,7 @@ pub fn reflow_ocr_words(words: &[OcrWord]) -> String {
         .map(|pair| pair[1].top - pair[0].top)
         .collect();
     let usual = ocr_median(&top_deltas, lh * 1.6).max(1.0);
-    // Monospace detection: code/terminal lines should not be rewrapped.
+
     let alnum_advances: Vec<f32> = lines
         .iter()
         .flat_map(|line| line.items.iter())
@@ -354,8 +345,6 @@ pub fn runtime_temp_base() -> PathBuf {
         .unwrap_or_else(env::temp_dir)
 }
 
-/// Candidate tessdata directories checked in preference order (`~/.local/share/tessdata`
-/// first so user-installed multi-language packs take precedence without root).
 pub fn tessdata_dirs() -> Vec<std::path::PathBuf> {
     let mut dirs = Vec::new();
     if let Some(env_dir) = std::env::var_os("TESSDATA_PREFIX") {
@@ -398,9 +387,6 @@ fn langs_in_dir(dir: &Path) -> Vec<String> {
     langs
 }
 
-/// Resolves the best `(tessdata_dir, lang_spec)` pair for `requested` against
-/// actually installed traineddata files so OCR never fails solely because
-/// `eng.traineddata` is missing from `/usr/share/tessdata`.
 pub fn resolve_ocr_lang(requested: &str) -> (Option<std::path::PathBuf>, String) {
     let dirs = tessdata_dirs();
     let req_parts: Vec<&str> = requested
@@ -409,7 +395,6 @@ pub fn resolve_ocr_lang(requested: &str) -> (Option<std::path::PathBuf>, String)
         .filter(|s| !s.is_empty() && *s != "auto")
         .collect();
 
-    // Prefer the first directory containing the largest number of requested languages.
     if !req_parts.is_empty() {
         let mut best_match: Option<(std::path::PathBuf, Vec<String>)> = None;
         for dir in &dirs {
@@ -432,8 +417,6 @@ pub fn resolve_ocr_lang(requested: &str) -> (Option<std::path::PathBuf>, String)
         }
     }
 
-    // Fallback: pick the directory with the most installed languages, keeping a
-    // fast multilingual trio covering common scripts when present.
     let mut best_dir: Option<(std::path::PathBuf, Vec<String>)> = None;
     for dir in &dirs {
         let avail = langs_in_dir(dir);
@@ -493,7 +476,7 @@ pub fn ocr_upscale_gray(image: &FrozenImage, invert: bool) -> Result<FrozenImage
         hi = hi.max(v);
         gray.push(v);
     }
-    // Gentle contrast stretch when a crop sits on low-contrast tinted UI.
+
     let span = hi.saturating_sub(lo);
     if span > 12 && span < 210 {
         let inv = 255.0 / f32::from(span);
@@ -616,10 +599,6 @@ pub fn ocr_barcodes(shot_path: &Path) -> Vec<String> {
         .collect()
 }
 
-/// Reads text from a frozen image (or crop) through `tesseract`, using a
-/// grayscale/normalised copy and its negative so light-on-dark text reads as
-/// well as dark-on-light text. Missing `tesseract` returns `NoTool` instead
-/// of failing the capture flow.
 pub fn extract_text(image: &FrozenImage, lang: &str) -> OcrResult {
     let lang = if lang.trim().is_empty() {
         "eng"
@@ -716,13 +695,12 @@ pub fn extract_text(image: &FrozenImage, lang: &str) -> OcrResult {
                 Err((_, message)) => errors.push(message),
             }
         }
-        // Short-circuit sparse pass if uniform block already read confidently.
+
         if psm == 6 && best.as_ref().is_some_and(|w| !w.is_empty() && best_score >= 220.0) {
             break;
         }
     }
-    // If default multi-script pass missed non-Latin/CJK/RTL text, retry with
-    // extra installed script packs (Japanese, Korean, Chinese, Arabic, Hindi).
+
     if best.as_ref().is_none_or(|w| w.is_empty() || best_score < 90.0) {
         if let Some(dir) = tess_dir.as_deref() {
             let avail = langs_in_dir(dir);
@@ -776,8 +754,6 @@ pub fn extract_text(image: &FrozenImage, lang: &str) -> OcrResult {
     }
 }
 
-/// Crops the current selection (or whole frame), reads its text and copies it
-/// (or the first barcode code) to the clipboard when the read succeeds.
 pub fn read_selection_text_and_copy(
     image: &FrozenImage,
     state: &OverlayState,
@@ -790,8 +766,6 @@ pub fn read_selection_text_and_copy(
     result
 }
 
-/// Crops the current selection (or whole frame) and reads its text. Marks are
-/// deliberately left out, matching `Stage.readSelection`.
 pub fn read_selection_text(image: &FrozenImage, state: &OverlayState, lang: &str) -> OcrResult {
     let rect = state.capture_pixels();
     match image.crop(rect.x, rect.y, rect.w, rect.h) {
@@ -804,8 +778,6 @@ pub fn read_selection_text(image: &FrozenImage, state: &OverlayState, lang: &str
     }
 }
 
-/// Installed tesseract language codes across `~/.local/share/tessdata` and
-/// system tessdata directories, or an empty vector when none exist.
 pub fn ocr_languages() -> Vec<String> {
     let mut all = std::collections::BTreeSet::new();
     for dir in tessdata_dirs() {
@@ -870,7 +842,6 @@ pub fn ocr_language_name(code: &str) -> &'static str {
     }
 }
 
-/// Copies plain text to the Wayland clipboard with `wl-copy -- text`.
 pub fn copy_text_to_clipboard(text: &str) -> bool {
     if text.is_empty() {
         return false;
@@ -895,10 +866,6 @@ pub fn copy_text_to_clipboard(text: &str) -> bool {
 pub fn copy_ocr_result(result: &OcrResult) -> bool {
     result.clipboard_value().is_some_and(copy_text_to_clipboard)
 }
-
-// ---------------------------------------------------------------------------
-// Pinned captures (PinBoard / PinItem parity)
-// ---------------------------------------------------------------------------
 
 pub const MAX_PINS: usize = 8;
 
@@ -1000,8 +967,6 @@ impl PinBoard {
             .collect()
     }
 
-    /// Adds a pin in display-local logical pixels. More than eight pins drops
-    /// the oldest, matching `PinBoard.qml`.
     pub fn add(
         &mut self,
         file: impl Into<PathBuf>,
@@ -1060,7 +1025,6 @@ impl PinBoard {
         self.pins.iter_mut().find(|pin| pin.id == id)
     }
 
-    /// Topmost pin (last in the list) at a screen-local point.
     pub fn pin_at(&self, screen: &str, x: f32, y: f32) -> Option<u64> {
         self.pins
             .iter()
@@ -1097,8 +1061,6 @@ impl PinBoard {
         true
     }
 
-    /// Zooms a pin about a local anchor point, keeping the point under the
-    /// pointer fixed, matching `PinItem.zoomAt`.
     pub fn zoom_at(&mut self, id: u64, factor: f32, cx: f32, cy: f32) -> bool {
         if !factor.is_finite() || factor <= 0.0 {
             return false;
@@ -1116,7 +1078,6 @@ impl PinBoard {
         true
     }
 
-    /// Ctrl+wheel opacity step, clamped to `0.2..=1.0`.
     pub fn adjust_opacity(&mut self, id: u64, delta: f32) -> bool {
         let Some(pin) = self.pin_mut(id) else {
             return false;
@@ -1185,9 +1146,6 @@ impl PinBoard {
     }
 }
 
-/// Pure scene helper for a pin board overlay: draws the iron-sheet-equivalent
-/// rects (shadow, picture, border) for each pin on `screen`. The actual bitmap
-/// is carried as a `ShotDrawItem::Image` for callers/backdrops to paint.
 pub fn build_pin_board_scene(
     board: &PinBoard,
     screen: &str,

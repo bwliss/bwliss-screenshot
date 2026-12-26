@@ -1,11 +1,5 @@
 use super::*;
 
-/// One cell of the single toolbar pill, in Lucid's left-to-right order:
-/// pick controls (or the editor's tools while marking up), then Bwliss's
-/// confirm group (size chip + Save/Copy/Cancel). Lucid swaps the pick and
-/// mark rows inside one pill and hangs the FAB off its right end; Bwliss
-/// keeps its labelled confirm group in the same pill instead of drawing a
-/// second overlapping pill over (or under) the first.
 enum Cell {
     Chip,
     Divider,
@@ -20,7 +14,7 @@ pub fn compute_layout_inner(
 ) -> OverlayLayout {
     let vw = state.viewport_width;
     let vh = state.viewport_height;
-    // Lucid ShotToolbar: a 64dp pill holding 48dp buttons, FAB at its end.
+
     let bar_h = look.dp(64.0).max(40.0);
     let item_h = look.dp(48.0).min(bar_h - look.dp(8.0)).max(28.0);
     let chip_h = look.dp(40.0).min(item_h).max(24.0);
@@ -43,7 +37,6 @@ pub fn compute_layout_inner(
 
     let editing = state.is_marking();
 
-    // --- Pill cells -------------------------------------------------------
     let extra = |action, icon, label, active, danger, badge, wide, text_only| ExtraSpec {
         action,
         icon,
@@ -245,8 +238,6 @@ pub fn compute_layout_inner(
         cells.push(Cell::Primary(action));
     }
 
-    // --- Fit the row into the pill (+ FAB), shrinking like Lucid's row:
-    // labels first, then the chip, then icon buttons uniformly. ----------
     let avail_total = (vw - look.dp(16.0)).max(1.0);
     let cell_width = |cell: &Cell, labels: bool, chip_w: f32, icon_w: f32| -> f32 {
         match cell {
@@ -307,7 +298,7 @@ pub fn compute_layout_inner(
             }
         }
         if has_chip_cell {
-            // Shrink the chip into whatever the labels-off row leaves.
+
             let bare = widths_for(false, 0.0, item_h);
             let room = avail - row_total(&bare);
             let chip_w = room.clamp(look.dp(56.0), chip_w_natural);
@@ -318,7 +309,7 @@ pub fn compute_layout_inner(
                 break 'fit;
             }
         }
-        // Shrink icon cells uniformly, then as a last resort drop the chip.
+
         let icon_cells = cells
             .iter()
             .filter(|cell| match cell {
@@ -377,9 +368,6 @@ pub fn compute_layout_inner(
     let toolbar_x =
         ((vw - unit_w) * 0.5).clamp(look.dp(8.0), (vw - unit_w - look.dp(8.0)).max(look.dp(8.0)));
 
-    // Lucid ShotStage placement: the pill rests 40dp above the dock/bar
-    // band, or at 24dp when a low selection would cover it and the top of
-    // the selection is clear of it.
     let dock_band = if look.dock.enabled {
         look.dp(look.dock.icon_size) + look.dp(20.0) + look.dock_bottom_margin_px()
     } else if look.bar.enabled && look.bar.position == "bottom" {
@@ -479,12 +467,10 @@ pub fn compute_layout_inner(
     }
     let divider = dividers.first().copied().unwrap_or_default();
     let button_radius = look.rad(16.0).max(8.0);
-    // The one pill is the mode bar while picking and the editor bar while
-    // marking up (Lucid swaps the rows in place inside the same pill).
+
     let mode_bar = if editing { Rect::default() } else { toolbar };
     let editor_bar = if editing { toolbar } else { Rect::default() };
 
-    // --- Annotation ink/size style sheet ----------------------------------
     let mut style_panel = Rect::default();
     let mut style_buttons = Vec::new();
     if editing && state.styles_open {
@@ -529,7 +515,6 @@ pub fn compute_layout_inner(
         style_buttons = row.1.into_iter().map(|(_, button)| button).collect();
     }
 
-    // --- Colour picker palette --------------------------------------------
     let mut palette_bar = Rect::default();
     let mut palette_buttons = Vec::new();
     if state.mode == OverlayMode::Colour && !state.palette.is_empty() {
@@ -572,7 +557,6 @@ pub fn compute_layout_inner(
         palette_buttons = row.1.into_iter().map(|(_, button)| button).collect();
     }
 
-    // --- Shutter FAB beside the pill --------------------------------------
     let fab = if fab_reserved {
         Rect {
             x: (toolbar.x + toolbar.w + fab_gap).round(),
@@ -604,10 +588,6 @@ pub fn compute_layout_inner(
         badge: None,
     });
 
-    // --- Hint / toast chip ------------------------------------------------
-    // Lucid shows no hint while marking up and puts the chip on the
-    // opposite edge from the toolbar; a toast (or the text-entry hint)
-    // still shows, clear of the selection.
     let hint_is_toast = state.toast.is_some();
     let hint_warn = state.toast.as_ref().is_some_and(|toast| toast.warn);
     let hint_success = state
@@ -649,7 +629,7 @@ pub fn compute_layout_inner(
     } else {
         look.dp(18.0).max(12.0)
     };
-    // Symmetric padding: 16dp | icon | 10dp | text | 16dp for toasts.
+
     let hint_pad = if hint_is_toast {
         look.dp(16.0)
     } else {
@@ -714,7 +694,6 @@ pub fn compute_layout_inner(
         Rect::default()
     };
 
-    // --- Countdown badge --------------------------------------------------
     let (countdown_badge, countdown_text, countdown_caption) =
         if let Some(remaining) = state.countdown_remaining.filter(|value| *value > 0) {
             let badge_size = look.dp(176.0).min(vw.max(96.0)).min(vh.max(96.0)).max(96.0);
@@ -760,7 +739,6 @@ pub fn compute_layout_inner(
             (None, None, Rect::default())
         };
 
-    // --- Loupe, text editor and selection frame chips ---------------------
     let loupe = loupe_layout(state, look, live_sample);
     let text_editor = state.text_input.as_ref().map(|input| {
         let editor_text_size = look.fs(13.0).max(10.0);
@@ -870,11 +848,6 @@ pub fn target_label(target: OverlayTarget) -> &'static str {
     }
 }
 
-/// Computes the single-pill toolbar placement, size chip and button hit
-/// boxes. The pill (pick or editor row, plus the confirm group) sits
-/// centered as one unit with the FAB at its right end, near the bottom
-/// clear of the dock band, and jumps above the selection when the
-/// selection would cover it and the top is free.
 pub fn compute_layout(state: &OverlayState, look: &LookConfig) -> OverlayLayout {
     compute_layout_inner(state, look, None)
 }

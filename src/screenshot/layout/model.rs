@@ -1,9 +1,5 @@
 use super::*;
 
-// ---------------------------------------------------------------------------
-// Layout and draw list
-// ---------------------------------------------------------------------------
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShotTextFamily {
     Sans,
@@ -18,8 +14,6 @@ pub enum ShotTextAnchor {
     End,
 }
 
-/// Renderer-agnostic overlay commands; the Wayland layer translates these to
-/// `render::Scene` primitives.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ShotDrawItem {
     Rect {
@@ -27,7 +21,7 @@ pub enum ShotDrawItem {
         y: f32,
         w: f32,
         h: f32,
-        /// `[top_left, top_right, bottom_right, bottom_left]`.
+
         radii: [f32; 4],
         fill: Rgba,
         border: Option<(f32, Rgba)>,
@@ -58,11 +52,10 @@ pub enum ShotDrawItem {
         size: f32,
         color: Rgba,
         alpha: f32,
-        /// Material Symbols FILL axis value in `0..=1`.
+
         fill: f32,
     },
-    /// Arbitrary stroked paths (pen/highlighter strokes, arrows and ellipse
-    /// outlines) for the preview renderer.
+
     Polyline {
         paths: Vec<Vec<Point>>,
         width: f32,
@@ -79,8 +72,6 @@ pub struct ToolbarButton {
     pub show_label: bool,
 }
 
-/// Geometry and text of the precision magnifier beside (or centred on) the
-/// pointer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LoupeLayout {
     pub lens: Rect,
@@ -107,7 +98,7 @@ pub struct OverlayLayout {
     pub size_chip: Rect,
     pub size_text: String,
     pub divider: Rect,
-    /// Every group divider inside the single toolbar pill, left to right.
+
     pub dividers: Vec<Rect>,
     pub buttons: Vec<ToolbarButton>,
     pub text_size: f32,
@@ -142,7 +133,7 @@ pub struct OverlayLayout {
 }
 
 impl OverlayLayout {
-    /// Topmost primary toolbar button under `(x, y)`, if any.
+
     pub fn hit(&self, x: f32, y: f32) -> Option<ToolbarAction> {
         self.buttons
             .iter()
@@ -151,8 +142,6 @@ impl OverlayLayout {
             .map(|button| button.action)
     }
 
-    /// Topmost secondary control (mode/tool/colour/style/palette/FAB) under
-    /// `(x, y)`, if any.
     pub fn hit_action(&self, x: f32, y: f32) -> Option<OverlayAction> {
         let lists = [
             &self.style_buttons,
@@ -296,7 +285,7 @@ pub fn loupe_layout(
             0.0
         },
     };
-    // The square grid fits inside the rounded rim even at its four corners.
+
     let radius = look.rad(28.0).max(8.0).min(lens.w * 0.5);
     let inset =
         (radius * (1.0 - std::f32::consts::FRAC_1_SQRT_2) + look.dp(2.0)).min(lens.w * 0.25);
@@ -361,7 +350,7 @@ pub fn layout_extra_row(
         pad * 2.0 + widths.iter().sum::<f32>() + gap * (count.saturating_sub(1) as f32)
     };
     if count > 0 && total_with(&widths) > available {
-        // Drop mode labels first, then shrink icon buttons uniformly.
+
         widths = specs
             .iter()
             .map(|spec| {

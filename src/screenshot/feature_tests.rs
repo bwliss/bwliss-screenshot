@@ -154,7 +154,6 @@ fn annotations_compose_into_saved_copy_and_undo_redo_work() {
     state.redo_annotation();
     assert_eq!(state.annotations.len(), 1);
 
-    // Pen, arrow, ellipse, step, redact and text all alter pixels.
     let base = striped(100, 100);
     let mut annotated = OverlayState::new("/tmp/f.png", 100, 100, 100.0, 100.0);
     annotated.select_whole();
@@ -256,7 +255,7 @@ fn window_and_monitor_parsers_and_targeting_geometry() {
     let float = windows.iter().find(|window| window.id == 3).unwrap();
     assert_eq!(float.class, "calc");
     assert_eq!((float.x, float.y), (180.0, 200.0));
-    assert_eq!(windows[0].id, 3); // floating sorts above tiled
+    assert_eq!(windows[0].id, 3);
     assert!(parse_capture_windows("{}", None).is_err());
 
     let mut state = OverlayState::new("/tmp/f.png", 1920, 1080, 1920.0, 1080.0);
@@ -324,7 +323,6 @@ fn ocr_tsv_reflows_wrapped_paragraphs_and_keeps_lists() {
     assert!(text.contains("• first") && text.contains("• second"));
     assert!(text.contains('\n'));
 
-    // Graceful tesseract result on a tiny image.
     let result = extract_text(&white(2, 2), "eng");
     assert!(matches!(
         result.status,
@@ -518,7 +516,6 @@ fn recording_state_hud_args_and_drop_cleanup() {
     assert!(!build_recording_indicator_scene(&controller, &theme, &look).is_empty());
     assert!(recording_indicator_width(&controller, &look) > 0.0);
 
-    // Drop interrupts/reaps a child started through the controller.
     let mut child_controller = RecordingController::new();
     let child = Command::new("sleep").arg("30").spawn().unwrap();
     let pid = child.id();
@@ -614,8 +611,7 @@ fn capture_settings_schema_and_state_application() {
 
 #[test]
 fn capture_settings_read_float_and_string_numbers() {
-    // Bwliss's number controls saved these as floats (`3.0`);
-    // reading via `as_u64` alone dropped them to defaults.
+
     let settings = CaptureSettings::from_prefs_json(
         br#"{
             "shotPreviewSeconds": 12.0,
@@ -634,7 +630,6 @@ fn capture_settings_read_float_and_string_numbers() {
     assert_eq!(settings.shot_preview_seconds, 8);
     assert_eq!(settings.record_fps, 30);
 
-    // Pre-parity slider rates (24..120) snap to the offered set.
     let settings = CaptureSettings::from_prefs_json(br#"{"recordFps": 36}"#);
     assert_eq!(settings.record_fps, 30);
     let settings = CaptureSettings::from_prefs_json(br#"{"recordFps": 120}"#);
@@ -656,7 +651,6 @@ fn capture_settings_fall_back_to_legacy_keys_without_shadowing_canonical() {
     assert!(!settings.shot_loupe);
     assert_eq!(settings.record_encoder, RecordingEncoder::Hardware);
 
-    // Canonical keys win over their legacy spellings.
     let settings = CaptureSettings::from_prefs_json(
         br#"{
             "shotSaveFile": true,
@@ -688,7 +682,6 @@ fn active_toolbar_icons_morph_fill_axis_with_reduced_snap() {
             .unwrap_or_else(|| panic!("{glyph} icon missing"))
     };
 
-    // Mode selection morphs from Screenshot toward Colour.
     let mut state = OverlayState::new("/tmp/f.png", 1600, 900, 1280.0, 720.0);
     assert_eq!(icon_fill(&state, "colorize"), 0.0);
     state.set_mode(OverlayMode::Colour);
@@ -701,13 +694,11 @@ fn active_toolbar_icons_morph_fill_axis_with_reduced_snap() {
     assert_eq!(icon_fill(&state, "colorize"), 1.0);
     assert_eq!(icon_fill(&state, "screenshot_region"), 0.0);
 
-    // Reduced motion snaps straight to the selected mode.
     state.set_mode(OverlayMode::Screenshot);
     state.advance_icon_fills(0.0, &look, true);
     assert_eq!(icon_fill(&state, "screenshot_region"), 1.0);
     assert_eq!(icon_fill(&state, "colorize"), 0.0);
 
-    // Annotation editor tool switch morphs the two affected FILL axes.
     let mut edit = OverlayState::new("/tmp/f.png", 1600, 900, 1280.0, 720.0);
     edit.pointer_down(20.0, 20.0);
     edit.pointer_up(220.0, 140.0);
@@ -729,7 +720,6 @@ fn active_toolbar_icons_morph_fill_axis_with_reduced_snap() {
     assert_eq!(icon_fill(&edit, "draw"), 0.0);
     assert_eq!(icon_fill(&edit, "arrow_outward"), 1.0);
 
-    // Reduced motion snaps the editor tool change as well.
     edit.select_tool(AnnotationTool::Rect);
     edit.advance_icon_fills(0.0, &look, true);
     assert_eq!(icon_fill(&edit, "arrow_outward"), 0.0);
@@ -740,8 +730,7 @@ fn active_toolbar_icons_morph_fill_axis_with_reduced_snap() {
 fn preview_scene_has_extra_controls_hints_editor_and_toasts() {
     let theme = ThemePalette::default();
     let look = LookConfig::default();
-    // Desktop width: the unified pill (editor row + confirm group + FAB)
-    // fits labelled here; at 800px it shrinks to icons (geometry tests).
+
     let mut state = OverlayState::new("/tmp/f.png", 1600, 900, 1280.0, 720.0);
     state.pointer_move(100.0, 100.0);
     let layout = compute_layout(&state, &look);
@@ -790,7 +779,7 @@ fn preview_scene_has_extra_controls_hints_editor_and_toasts() {
             layout.style_buttons[0].rect.center().y
         ) == Some(OverlayAction::SelectInk(0))
     );
-    // FAB exists on a wide viewport and maps to primary Save.
+
     let fab = layout.fab_button.as_ref().unwrap();
     assert_eq!(
         layout.hit_action(fab.rect.center().x, fab.rect.center().y),
@@ -805,7 +794,7 @@ fn preview_scene_has_extra_controls_hints_editor_and_toasts() {
     assert!(scene.layout.hint_is_toast);
     assert_eq!(scene.layout.hint_text, "Saved screenshot");
     assert!(scene.layout.style_buttons.len() == 10);
-    // Scene includes the annotation editor icons and the toast.
+
     assert!(scene.items.iter().any(|item| matches!(
         item,
         ShotDrawItem::Icon { name, .. } if name == "draw"
