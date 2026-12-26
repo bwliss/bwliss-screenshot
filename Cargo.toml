@@ -17,6 +17,7 @@ name = "bwliss-screenshot"
 path = "src/main.rs"
 
 [dependencies]
+atomical = { path = "../libatomical" }
 bwliss-core = { path = "../bwliss-core" }
 configure-system = { path = "../configure-system" }
 cosmic-text = "0.18.2"

@@ -293,7 +293,7 @@ impl CommandRunner for SystemCommandRunner {
             .stderr(Stdio::null())
             .spawn()
             .map_err(|err| CommandFailure(format!("could not run wl-copy: {err}")))?;
-        std::thread::spawn(move || {
+        atomical::io_pool().submit(move || {
             let _ = child.wait();
         });
         Ok(())

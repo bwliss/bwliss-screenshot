@@ -886,7 +886,7 @@ pub fn copy_text_to_clipboard(text: &str) -> bool {
         Ok(child) => child,
         Err(_) => return false,
     };
-    std::thread::spawn(move || {
+    atomical::io_pool().submit(move || {
         let _ = child.wait();
     });
     true

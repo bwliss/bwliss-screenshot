@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: bwliss-screenshot
+      - uses: actions/checkout@v7
+        with:
+          repository: bwliss/libatomical
+          token: ${{ secrets.ORG_READ_TOKEN || secrets.RELEASE_TOKEN || github.token }}
+          path: libatomical
+      - uses: actions/checkout@v7
+        with:
+          repository: bwliss/bwliss-core
+          token: ${{ secrets.ORG_READ_TOKEN || secrets.RELEASE_TOKEN || github.token }}
+          path: bwliss-core
+      - uses: actions/checkout@v7
+        with:
+          repository: bwliss/libglint
+          token: ${{ secrets.ORG_READ_TOKEN || secrets.RELEASE_TOKEN || github.token }}
+          path: libglint
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bwliss-screenshot -> target
+      - run: cargo test --manifest-path bwliss-screenshot/Cargo.toml

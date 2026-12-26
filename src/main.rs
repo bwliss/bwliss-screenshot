@@ -137,7 +137,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("bwliss-screenshot: {err}");
+            atomical::log_error!("bwliss-screenshot: {err}");
             ExitCode::FAILURE
         }
     }
