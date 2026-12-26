@@ -115,9 +115,15 @@ fn colour_sampling_formats_palette_and_loupe() {
     assert_eq!(loupe.label, "rgb(9, 3, 40)");
     assert_eq!(loupe.sample, Some([9, 3, 40]));
     assert!(loupe.lens.x >= 0.0 && loupe.lens.y >= 0.0);
+    assert!(loupe.canvas.x > loupe.lens.x && loupe.canvas.y > loupe.lens.y);
+    assert!(loupe.canvas.x + loupe.canvas.w < loupe.lens.x + loupe.lens.w);
+    assert!(loupe.canvas.y + loupe.canvas.h < loupe.lens.y + loupe.lens.h);
     assert!(scene.items.iter().any(|item| matches!(
         item,
-        ShotDrawItem::Rect { fill, .. } if *fill == rgba([9, 3, 40], 1.0)
+        ShotDrawItem::Rect { x, y, w, h, fill, .. }
+            if *fill == rgba([9, 3, 40], 1.0)
+                && *x >= loupe.canvas.x && *x + *w <= loupe.canvas.x + loupe.canvas.w + 0.001
+                && *y >= loupe.canvas.y && *y + *h <= loupe.canvas.y + loupe.canvas.h + 0.001
     )));
     assert!(scene.items.iter().any(|item| matches!(
         item,

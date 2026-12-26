@@ -649,8 +649,16 @@ pub fn build_overlay_scene_inner(
         } else {
             1.0
         };
-        let slide_y = if is_toast { (1.0 - t) * look.dp(10.0) } else { 0.0 };
-        let slide_x = if is_toast { -(1.0 - t) * look.dp(12.0) } else { 0.0 };
+        let slide_y = if is_toast {
+            (1.0 - t) * look.dp(10.0)
+        } else {
+            0.0
+        };
+        let slide_x = if is_toast {
+            -(1.0 - t) * look.dp(12.0)
+        } else {
+            0.0
+        };
         let fill = if layout.hint_success {
             [0.12, 0.56, 0.27, 0.96]
         } else {
@@ -680,8 +688,16 @@ pub fn build_overlay_scene_inner(
             fill,
             border,
         });
-        let pad = if is_toast { look.dp(16.0) } else { look.dp(12.0) };
-        let gap = if is_toast { look.dp(10.0) } else { look.dp(8.0) };
+        let pad = if is_toast {
+            look.dp(16.0)
+        } else {
+            look.dp(12.0)
+        };
+        let gap = if is_toast {
+            look.dp(10.0)
+        } else {
+            look.dp(8.0)
+        };
         let icon_size = if is_toast {
             look.dp(24.0).max(17.0)
         } else {
@@ -805,6 +821,7 @@ pub fn build_overlay_scene_inner(
             radius,
             rgba(theme.surface_container, 1.0),
         );
+        let canvas = loupe.canvas;
         let mut sampled_pixels = false;
         if let Some(image) = image {
             let (fx, fy) = image.pixel_for_logical(
@@ -823,10 +840,10 @@ pub fn build_overlay_scene_inner(
                             sampled_pixels = true;
                             push_rect(
                                 &mut items,
-                                lens.x + col as f32 * loupe.zoom,
-                                lens.y + row as f32 * loupe.zoom,
-                                loupe.zoom + 0.5,
-                                loupe.zoom + 0.5,
+                                canvas.x + col as f32 * loupe.zoom,
+                                canvas.y + row as f32 * loupe.zoom,
+                                loupe.zoom + if col + 1 < loupe.cells { 0.5 } else { 0.0 },
+                                loupe.zoom + if row + 1 < loupe.cells { 0.5 } else { 0.0 },
                                 0.0,
                                 rgba(rgb, 1.0),
                             );
@@ -838,11 +855,11 @@ pub fn build_overlay_scene_inner(
         if !sampled_pixels {
             push_rect(
                 &mut items,
-                lens.x,
-                lens.y,
-                lens.w,
-                lens.h,
-                radius,
+                canvas.x,
+                canvas.y,
+                canvas.w,
+                canvas.h,
+                0.0,
                 with_alpha(surface_container_highest, 0.85),
             );
         }
@@ -850,26 +867,26 @@ pub fn build_overlay_scene_inner(
             let offset = index as f32 * loupe.zoom;
             push_rect(
                 &mut items,
-                lens.x + offset,
-                lens.y,
+                canvas.x + offset,
+                canvas.y,
                 1.0,
-                lens.h,
+                canvas.h,
                 0.0,
                 [0.0, 0.0, 0.0, 0.14],
             );
             push_rect(
                 &mut items,
-                lens.x,
-                lens.y + offset,
-                lens.w,
+                canvas.x,
+                canvas.y + offset,
+                canvas.w,
                 1.0,
                 0.0,
                 [0.0, 0.0, 0.0, 0.14],
             );
         }
         let light_pick = loupe.sample.map(|rgb| luma_rgb(rgb) > 0.6).unwrap_or(false);
-        let cell_x = lens.x + loupe.half as f32 * loupe.zoom;
-        let cell_y = lens.y + loupe.half as f32 * loupe.zoom;
+        let cell_x = canvas.x + loupe.half as f32 * loupe.zoom;
+        let cell_y = canvas.y + loupe.half as f32 * loupe.zoom;
         items.push(ShotDrawItem::Rect {
             x: cell_x - 2.0,
             y: cell_y - 2.0,

@@ -84,6 +84,7 @@ pub struct ToolbarButton {
 #[derive(Clone, Debug, PartialEq)]
 pub struct LoupeLayout {
     pub lens: Rect,
+    pub canvas: Rect,
     pub readout: Rect,
     pub cells: u32,
     pub zoom: f32,
@@ -295,11 +296,22 @@ pub fn loupe_layout(
             0.0
         },
     };
+    // The square grid fits inside the rounded rim even at its four corners.
+    let radius = look.rad(28.0).max(8.0).min(lens.w * 0.5);
+    let inset =
+        (radius * (1.0 - std::f32::consts::FRAC_1_SQRT_2) + look.dp(2.0)).min(lens.w * 0.25);
+    let canvas = Rect {
+        x: lens.x + inset,
+        y: lens.y + inset,
+        w: lens.w - 2.0 * inset,
+        h: lens.h - 2.0 * inset,
+    };
     Some(LoupeLayout {
         lens,
+        canvas,
         readout,
         cells,
-        zoom,
+        zoom: canvas.w / cells as f32,
         half,
         label,
         sample,
