@@ -1,29 +1,31 @@
-# Bwliss Screenshot
+<h1 align="center">Bwliss Screenshot</h1>
+<p align="center">Capture tools for the Bwliss desktop.</p>
 
-Bwliss Screenshot is the native freeze-frame screenshot engine and standalone
-CLI behind Bwliss's capture overlay (Lucidshot parity):
+<p align="center">
+  <a href="https://github.com/bwliss/bwliss-screenshot/blob/main/Cargo.toml">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/version-v0.1.0.svg?variant=secondary&size=sm&mode=dark&logo=git">
+      <img alt="Version" src="https://shieldcn.dev/badge/version-v0.1.0.svg?variant=secondary&size=sm&mode=light&logo=git">
+    </picture>
+  </a>
+  <a href="https://github.com/bwliss/bwliss-screenshot/actions/workflows/ci.yml">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/CI-GitHub%20Actions.svg?variant=secondary&size=sm&mode=dark&logo=githubactions">
+      <img alt="CI" src="https://shieldcn.dev/badge/CI-GitHub%20Actions.svg?variant=secondary&size=sm&mode=light&logo=githubactions">
+    </picture>
+  </a>
+  <a href="LICENSE">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/license-BSD--3--Clause.svg?variant=secondary&size=sm&mode=dark&logo=lu:scale">
+      <img alt="License" src="https://shieldcn.dev/badge/license-BSD--3--Clause.svg?variant=secondary&size=sm&mode=light&logo=lu:scale">
+    </picture>
+  </a>
+</p>
 
-- `FrozenImage`: bounded PNG decode/encode, crop, logical-to-physical sampling.
-- Window/monitor targeting from Kit IPC (`CaptureMonitor`, `CaptureWindow`).
-- Interactive `OverlayState`: selection, move/resize handles, loupe, colour
-  picker, annotations (pen, arrow, rectangle, ellipse, text, blur/pixelate),
-  undo/redo, OCR text extraction, pins, delayed capture, screen recording
-  controller and HUD, plus Material 3 overlay draw lists.
-- CLI: `capture` via `grim`, collision-safe `--save`, `crop` and `info`.
+Run `bwlissctl screenshot` in Bwliss to freeze the screen and select a region. The shell hosts the overlay for annotations, colour picking, OCR, and recording. Some tools use external commands such as `tesseract`.
 
-## Build and run
+Use `bwliss-screenshot --help` for the capture, crop, and image info commands. Build from the [Bwliss workspace](https://github.com/bwliss/bwliss) with `cargo build --locked -p bwliss-screenshot`.
 
-Requires sibling `libglint`, `configure-system` and `bwliss-core` checkouts.
+for inquiries, contact hello@buwryy.net
 
-```sh
-cargo test --offline
-cargo build --release
-./target/release/bwliss-screenshot --help
-./target/release/bwliss-screenshot capture --out shot.png
-./target/release/bwliss-screenshot crop shot.png region.png 10 10 320 180
-```
-
-The interactive Wayland overlay surface is currently hosted by the Bwliss
-shell (`src/screenshot_view.rs`, `src/wayland/capture.rs`); this crate owns
-the reusable core and CLI. Moving the overlay surface into this binary is the
-remaining extraction step.
+<p align="center">made with ♡ by <a href="https://github.com/buwryme">buwryme</a></p>
