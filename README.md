@@ -9,10 +9,7 @@
     </picture>
   </a>
   <a href="https://github.com/bwliss/bwliss-screenshot/actions/workflows/ci.yml">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/CI-GitHub%20Actions.svg?variant=secondary&size=sm&mode=dark&logo=githubactions">
-      <img alt="CI" src="https://shieldcn.dev/badge/CI-GitHub%20Actions.svg?variant=secondary&size=sm&mode=light&logo=githubactions">
-    </picture>
+    <img alt="GitHub Actions CI" src="https://github.com/bwliss/bwliss-screenshot/actions/workflows/ci.yml/badge.svg?branch=main">
   </a>
   <a href="LICENSE">
     <picture>
@@ -25,7 +22,3 @@
 Run `bwlissctl screenshot` in Bwliss to freeze the screen and select a region. The shell hosts the overlay for annotations, colour picking, OCR, and recording. Some tools use external commands such as `tesseract`.
 
 Use `bwliss-screenshot --help` for the capture, crop, and image info commands. Build from the [Bwliss workspace](https://github.com/bwliss/bwliss) with `cargo build --locked -p bwliss-screenshot`.
-
-for inquiries, contact hello@buwryy.net
-
-<p align="center">made with ♡ by <a href="https://github.com/buwryme">buwryme</a></p>
