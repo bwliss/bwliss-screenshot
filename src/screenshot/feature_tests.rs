@@ -533,6 +533,67 @@ fn recording_state_hud_args_and_drop_cleanup() {
     assert!(!alive);
 }
 
+fn drag(state: &mut OverlayState) -> Option<ToolbarAction> {
+    let look = LookConfig::default();
+    state.stage_press_with_modifiers(20.0, 20.0, OverlayModifiers::NONE, &look);
+    state.stage_release_with_modifiers(120.0, 90.0, OverlayModifiers::NONE)
+}
+
+#[test]
+fn choosing_an_area_takes_the_screenshot() {
+    let new = || OverlayState::new("/tmp/f.png", 400, 300, 400.0, 300.0);
+    let look = LookConfig::default();
+    let click = |state: &mut OverlayState| {
+        state.stage_press_with_modifiers(50.0, 50.0, OverlayModifiers::NONE, &look);
+        state.stage_release_with_modifiers(50.0, 50.0, OverlayModifiers::NONE)
+    };
+
+    let mut state = new();
+    assert_eq!(drag(&mut state), Some(ToolbarAction::Save));
+    assert!(state.has_selection());
+
+    // A click on nothing chooses nothing; a click on a window takes the window.
+    let mut state = new();
+    assert_eq!(click(&mut state), None);
+    state.set_windows(vec![CaptureWindow {
+        id: 1,
+        x: 10.0,
+        y: 10.0,
+        width: 200.0,
+        height: 150.0,
+        ..CaptureWindow::default()
+    }]);
+    assert_eq!(click(&mut state), Some(ToolbarAction::Save));
+
+    // A release without its press, as when the overlay opens mid-click.
+    assert_eq!(
+        new().stage_release_with_modifiers(50.0, 50.0, OverlayModifiers::NONE),
+        None
+    );
+}
+
+#[test]
+fn choosing_an_area_waits_for_the_timer_markup_and_other_modes() {
+    let new = || OverlayState::new("/tmp/f.png", 400, 300, 400.0, 300.0);
+
+    let mut state = new();
+    state.set_timer_secs(3);
+    assert_eq!(drag(&mut state), None);
+    assert_eq!(state.countdown_remaining, Some(3));
+
+    let mut state = new();
+    state.enter_markup();
+    assert_eq!(drag(&mut state), None);
+    assert!(state.is_marking());
+
+    for mode in [OverlayMode::Record, OverlayMode::Text] {
+        let mut state = new();
+        state.set_mode(mode);
+        assert_eq!(drag(&mut state), None, "{mode:?}");
+        assert!(state.has_selection());
+    }
+}
+
 #[test]
 fn capture_settings_schema_and_state_application() {
     let mut settings = CaptureSettings::from_prefs_json(
@@ -540,6 +601,7 @@ fn capture_settings_schema_and_state_application() {
             "shotPreview":"notify",
             "shotPreviewSeconds":99,
             "shotSaveFile":false,
+            "shotAutoCopy":false,
             "shotFolder":"~/Shots",
             "shotRoundWindows":false,
             "shotLoupe":false,
@@ -555,6 +617,8 @@ fn capture_settings_schema_and_state_application() {
     assert_eq!(settings.shot_preview, CapturePreview::Notification);
     assert_eq!(settings.shot_preview_seconds, 20);
     assert!(!settings.shot_save_file);
+    assert!(!settings.shot_auto_copy);
+    assert!(CaptureSettings::from_prefs_json(b"{}").shot_auto_copy);
     assert!(!settings.shot_loupe);
     assert_eq!(settings.record_countdown, 5);
     assert_eq!(settings.record_fps, 60);

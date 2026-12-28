@@ -1275,6 +1275,30 @@ impl OverlayState {
         self.pointer_up(x, y);
     }
 
+    /// Ends a press on the stage. Choosing an area or a window takes the
+    /// screenshot at once, or starts the timer if one is set. Marking up keeps
+    /// the selection open, since there is still something to draw on it.
+    pub fn stage_release_with_modifiers(
+        &mut self,
+        x: f32,
+        y: f32,
+        modifiers: OverlayModifiers,
+    ) -> Option<ToolbarAction> {
+        let choosing = self.phase == OverlayPhase::Drag;
+        self.pointer_up_with_modifiers(x, y, modifiers);
+        if !choosing
+            || self.phase != OverlayPhase::Selected
+            || self.mode != OverlayMode::Screenshot
+            || self.markup
+            || self.preview
+            || self.countdown_remaining.is_some()
+            || self.start_countdown()
+        {
+            return None;
+        }
+        Some(ToolbarAction::Save)
+    }
+
     pub fn stage_press_with_modifiers(
         &mut self,
         x: f32,

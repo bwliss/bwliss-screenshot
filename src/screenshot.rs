@@ -237,6 +237,7 @@ pub struct CaptureSettings {
     pub shot_preview: CapturePreview,
     pub shot_preview_seconds: u32,
     pub shot_save_file: bool,
+    pub shot_auto_copy: bool,
     pub shot_folder: String,
     pub shot_round_windows: bool,
     pub shot_loupe: bool,
@@ -344,6 +345,7 @@ impl Default for CaptureSettings {
             shot_preview: CapturePreview::Card,
             shot_preview_seconds: 6,
             shot_save_file: true,
+            shot_auto_copy: true,
             shot_folder: String::new(),
             shot_round_windows: true,
             shot_loupe: true,
@@ -414,6 +416,7 @@ impl CaptureSettings {
         settings.shot_preview_seconds =
             read_u32("shotPreviewSeconds", read_u32("captureToastSeconds", 6));
         settings.shot_save_file = read_bool("shotSaveFile", read_bool("captureSave", true));
+        settings.shot_auto_copy = read_bool("shotAutoCopy", true);
         settings.shot_folder = read_str("shotFolder", "");
         settings.shot_round_windows = read_bool("shotRoundWindows", true);
         settings.shot_loupe = read_bool("shotLoupe", read_bool("captureMagnifier", true));
@@ -610,12 +613,23 @@ pub fn capture_settings_schema() -> Vec<CaptureSettingDescriptor> {
             section: "Screenshots",
             key: "shotSaveFile",
             title: "Keep a file",
-            description: "Every capture is saved as a PNG and copied to the clipboard.",
+            description: "Every capture is saved as a PNG.",
             kind: CaptureSettingKind::Switch,
             options: Vec::new(),
             min: None,
             max: None,
             reset_on: Some("shotSaveFile"),
+        },
+        CaptureSettingDescriptor {
+            section: "Screenshots",
+            key: "shotAutoCopy",
+            title: "Copy to clipboard",
+            description: "A screenshot goes to the clipboard as soon as it is taken.",
+            kind: CaptureSettingKind::Switch,
+            options: Vec::new(),
+            min: None,
+            max: None,
+            reset_on: Some("shotAutoCopy"),
         },
         CaptureSettingDescriptor {
             section: "Screenshots",
@@ -723,6 +737,7 @@ pub const CAPTURE_SETTINGS_KEYS: &[&str] = &[
     "shotPreview",
     "shotPreviewSeconds",
     "shotSaveFile",
+    "shotAutoCopy",
     "shotFolder",
     "shotRoundWindows",
     "shotLoupe",
