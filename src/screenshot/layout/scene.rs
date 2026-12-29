@@ -1548,14 +1548,27 @@ pub fn push_annotation_preview(
                 let cell_w = box_rect.w / cols as f32;
                 let cell_h = box_rect.h / rows as f32;
                 if let Some(image) = image {
-                    let sx = image.width as f32 / state.viewport_width.max(1.0);
-                    let sy = image.height as f32 / state.viewport_height.max(1.0);
+                    let (origin_x, origin_y, sx, sy) = if state.preview && state.has_selection() {
+                        (
+                            state.selection.x,
+                            state.selection.y,
+                            image.width as f32 / state.selection.w.max(1.0),
+                            image.height as f32 / state.selection.h.max(1.0),
+                        )
+                    } else {
+                        (
+                            0.0,
+                            0.0,
+                            image.width as f32 / state.viewport_width.max(1.0),
+                            image.height as f32 / state.viewport_height.max(1.0),
+                        )
+                    };
                     for row in 0..rows {
                         for col in 0..cols {
                             let x = box_rect.x + col as f32 * cell_w;
                             let y = box_rect.y + row as f32 * cell_h;
-                            let px0 = (x * sx).floor().max(0.0) as u32;
-                            let py0 = (y * sy).floor().max(0.0) as u32;
+                            let px0 = ((x - origin_x) * sx).floor().max(0.0) as u32;
+                            let py0 = ((y - origin_y) * sy).floor().max(0.0) as u32;
                             let pw = ((cell_w * sx).ceil() as u32).max(1);
                             let ph = ((cell_h * sy).ceil() as u32).max(1);
                             let rgb = image

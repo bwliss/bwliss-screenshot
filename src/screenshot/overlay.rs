@@ -1020,6 +1020,14 @@ impl OverlayState {
     }
 
     pub fn capture_pixels(&self) -> PixelRect {
+        if self.preview {
+            return PixelRect {
+                x: 0,
+                y: 0,
+                w: self.image_width,
+                h: self.image_height,
+            };
+        }
         self.selection_pixels().unwrap_or(PixelRect {
             x: 0,
             y: 0,

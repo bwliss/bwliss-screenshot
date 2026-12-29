@@ -549,13 +549,37 @@ pub fn draw_annotation_on_crop(
     annotation: &Annotation,
     state: &OverlayState,
 ) {
-    let capture = state.capture_pixels();
-    let sx = state.image_width as f32 / state.viewport_width.max(1.0);
-    let sy = state.image_height as f32 / state.viewport_height.max(1.0);
+    let (origin_x, origin_y, offset_x, offset_y, sx, sy) =
+        if state.preview && state.has_selection() {
+            (
+                state.selection.x,
+                state.selection.y,
+                0.0,
+                0.0,
+                state.image_width as f32 / state.selection.w.max(1.0),
+                state.image_height as f32 / state.selection.h.max(1.0),
+            )
+        } else {
+            let capture = state.capture_pixels();
+            (
+                0.0,
+                0.0,
+                capture.x as f32,
+                capture.y as f32,
+                state.image_width as f32 / state.viewport_width.max(1.0),
+                state.image_height as f32 / state.viewport_height.max(1.0),
+            )
+        };
     let scale = ((sx + sy) * 0.5).max(0.01);
     let map = |point: Point| Point {
-        x: point.x * sx - capture.x as f32,
-        y: point.y * sy - capture.y as f32,
+        x: (point.x - origin_x) * sx - offset_x,
+        y: (point.y - origin_y) * sy - offset_y,
+    };
+    let map_rect = |box_rect: Rect| Rect {
+        x: (box_rect.x - origin_x) * sx - offset_x,
+        y: (box_rect.y - origin_y) * sy - offset_y,
+        w: box_rect.w * sx,
+        h: box_rect.h * sy,
     };
     let width = cropped.width;
     let height = cropped.height;
@@ -571,7 +595,7 @@ pub fn draw_annotation_on_crop(
                 1.0
             };
             let points: Vec<Point> = if annotation.points.is_empty() {
-                vec![annotation.start]
+                vec![map(annotation.start)]
             } else {
                 annotation.points.iter().map(|p| map(*p)).collect()
             };
@@ -617,26 +641,14 @@ pub fn draw_annotation_on_crop(
             );
         }
         AnnotationTool::Rect => {
-            let box_rect = annotation.box_rect();
-            let mapped = Rect {
-                x: box_rect.x * sx - capture.x as f32,
-                y: box_rect.y * sy - capture.y as f32,
-                w: box_rect.w * sx,
-                h: box_rect.h * sy,
-            };
+            let mapped = map_rect(annotation.box_rect());
             let radius = (6.0 * scale + size).min(mapped.w.min(mapped.h) * 0.5);
             draw_rounded_rect_stroke_on_crop(
                 pixels, width, height, mapped, radius, size, color, 1.0,
             );
         }
         AnnotationTool::Oval => {
-            let box_rect = annotation.box_rect();
-            let mapped = Rect {
-                x: box_rect.x * sx - capture.x as f32,
-                y: box_rect.y * sy - capture.y as f32,
-                w: box_rect.w * sx,
-                h: box_rect.h * sy,
-            };
+            let mapped = map_rect(annotation.box_rect());
             draw_ellipse_stroke_on_crop(pixels, width, height, mapped, size, color, 1.0);
         }
         AnnotationTool::Text => {
@@ -699,13 +711,7 @@ pub fn draw_annotation_on_crop(
             );
         }
         AnnotationTool::Redact => {
-            let box_rect = annotation.box_rect();
-            let mapped = Rect {
-                x: box_rect.x * sx - capture.x as f32,
-                y: box_rect.y * sy - capture.y as f32,
-                w: box_rect.w * sx,
-                h: box_rect.h * sy,
-            };
+            let mapped = map_rect(annotation.box_rect());
             let block = (annotation.size.max(4.0) * scale).max(4.0).round() as u32;
             pixelate_region_on_crop(pixels, width, height, mapped, block);
         }
