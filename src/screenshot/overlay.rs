@@ -482,7 +482,8 @@ impl IconFillTween {
         self.from = self.value;
         self.to = to;
         self.elapsed = 0.0;
-        self.duration = duration.max(0.0);
+        self.duration =
+            (duration * glint::motion::active_style().duration_scale()).max(0.0);
         if self.duration <= 1e-5 || (self.value - to).abs() < 1e-6 {
             self.value = to;
             self.active = false;
@@ -507,28 +508,7 @@ impl IconFillTween {
 }
 
 fn screenshot_emphasized_decel(t: f32) -> f32 {
-    let x = t.clamp(0.0, 1.0);
-    if x <= 0.0 {
-        return 0.0;
-    }
-    if x >= 1.0 {
-        return 1.0;
-    }
-    let bezier = |u: f32, a: f32, b: f32| {
-        let v = 1.0 - u;
-        3.0 * v * v * u * a + 3.0 * v * u * u * b + u * u * u
-    };
-    let mut lo = 0.0_f32;
-    let mut hi = 1.0_f32;
-    for _ in 0..24 {
-        let mid = (lo + hi) * 0.5;
-        if bezier(mid, 0.05, 0.1) < x {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
-    }
-    bezier((lo + hi) * 0.5, 0.7, 1.0)
+    glint::motion::active_style().decel_curve(t.clamp(0.0, 1.0))
 }
 
 #[derive(Clone, Debug, PartialEq)]

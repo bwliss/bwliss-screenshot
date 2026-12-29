@@ -133,6 +133,7 @@ fn run() -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
+    glint::motion::set_active_style(glint::motion::read_prefs_animation_style());
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
