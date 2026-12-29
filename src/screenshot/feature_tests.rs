@@ -874,3 +874,39 @@ fn preview_scene_has_extra_controls_hints_editor_and_toasts() {
     assert_eq!(layout.countdown_text.as_deref(), Some("3"));
     assert!(layout.countdown_badge.is_some());
 }
+
+#[test]
+fn preview_markup_maps_annotations_onto_full_image_without_cropping() {
+    let base = FrozenImage::from_rgba(400, 200, vec![0x20, 0x20, 0x20, 0xff].repeat(400 * 200))
+        .unwrap();
+    let mut state = OverlayState::new("/tmp/preview.png", 400, 200, 1000.0, 600.0);
+    state.preview = true;
+    state.enter_markup();
+    state.phase = OverlayPhase::Selected;
+    // Centered 800x400 display box inside 1000x600 viewport => 2x logical-to-image scale.
+    state.selection = Selection {
+        x: 100.0,
+        y: 100.0,
+        w: 800.0,
+        h: 400.0,
+    };
+    assert_eq!(
+        state.capture_pixels(),
+        PixelRect {
+            x: 0,
+            y: 0,
+            w: 400,
+            h: 200,
+        }
+    );
+    // Point at center of the preview box (500, 300) must land at image center (200, 100).
+    let mut stroke = Annotation::stroke(AnnotationTool::Pen, [0xff, 0x00, 0x00], 6.0, Point { x: 500.0, y: 300.0 });
+    stroke.points.push(Point { x: 540.0, y: 300.0 });
+    state.add_annotation(stroke);
+    let out = compose_annotations(&base, &state).unwrap();
+    assert_eq!((out.width, out.height), (400, 200));
+    let px = out.rgb_at(205, 100).unwrap();
+    assert!(px[0] > 200 && px[1] < 40 && px[2] < 40, "expected red stroke at image center, got {px:?}");
+    let untouched = out.rgb_at(25, 25).unwrap();
+    assert_eq!(untouched, [0x20, 0x20, 0x20]);
+}
